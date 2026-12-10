@@ -1,11 +1,6 @@
 <?php
 require __DIR__ . '/../layouts/header.php';
 Auth::requireRole('worker');
-require_once __DIR__ . '/../../core/Pagination.php';
-
-$workerDashboardPagination = Pagination::paginateArray($rows, 'worker_dashboard_page', 'worker_dashboard_per_page');
-$rows = $workerDashboardPagination['rows'];
-$workerDashboardPaginationMeta = $workerDashboardPagination['meta'];
 ?>
 <div class="app-shell d-flex">
   <?php require __DIR__ . '/../layouts/sidebar_worker.php'; ?>
@@ -35,38 +30,23 @@ $workerDashboardPaginationMeta = $workerDashboardPagination['meta'];
 
     <div class="card shadow-sm">
       <div class="card-body">
-        <div class="fw-bold mb-2">Mis últimas marcaciones</div>
-        <div class="table-responsive">
-          <table class="table table-sm align-middle">
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>Tipo</th>
-                <th>Fecha/Hora</th>
-                <th>Tardanza</th>
-              </tr>
-            </thead>
-            <tbody>
-              <?php foreach ($rows as $r): ?>
-                <tr>
-                  <td><?= (int)$r['id'] ?></td>
-                  <td>
-                    <span class="badge text-bg-<?= $r['mark_type']==='in'?'success':'secondary' ?>">
-                      <?= $r['mark_type']==='in'?'Entrada':'Salida' ?>
-                    </span>
-                  </td>
-                  <td><?= Helpers::e(Helpers::formatDateTime($r['marked_at'])) ?></td>
-                  <td><?= (int)$r['minutes_late'] ?> min</td>
-                </tr>
-              <?php endforeach; ?>
-              <?php if (empty($rows)): ?>
-                <tr><td colspan="4" class="text-muted">Aún no tienes marcaciones</td></tr>
-              <?php endif; ?>
-            </tbody>
-          </table>
-        </div>
-        <?= Pagination::render($workerDashboardPaginationMeta) ?>
+        <h2 class="h5 mb-3">Mi calendario de asistencia</h2>
+        <form method="get" action="<?= Helpers::e(BASE_URL . '/worker') ?>" class="row g-2 align-items-end mb-4">
+          <div class="col-sm-auto">
+            <label for="worker-attendance-month" class="form-label">Mes</label>
+            <input id="worker-attendance-month" class="form-control" type="month" name="month" value="<?= Helpers::e($monthStart->format('Y-m')) ?>" required>
+          </div>
+          <div class="col-sm-auto d-grid">
+            <button class="btn btn-primary" type="submit">Consultar</button>
+          </div>
+        </form>
 
+        <?php if ($error): ?>
+          <p class="alert alert-warning mb-0" role="alert"><?= Helpers::e($error) ?></p>
+        <?php else: ?>
+          <?php $workerName = ''; ?>
+          <?php require __DIR__ . '/../layouts/attendance_month.php'; ?>
+        <?php endif; ?>
       </div>
     </div>
 

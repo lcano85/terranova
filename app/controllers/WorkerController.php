@@ -260,8 +260,17 @@ class WorkerController extends Controller {
   public function dashboard(): void {
     Auth::requireRole('worker');
     $user = Auth::user();
-    $rows = Attendance::byWorker((int)$user['id'], 10);
-    $this->view('worker/dashboard', compact('user','rows'));
+    $today = new DateTimeImmutable('today', new DateTimeZone('America/Lima'));
+    $monthStart = Attendance::calendarMonth($_GET['month'] ?? $today->format('Y-m'), $today);
+    $error = $monthStart ? null : 'Selecciona un mes válido.';
+    $calendar = [];
+    if ($monthStart) {
+      $calendar = Attendance::calendarForWorker((int)$user['id'], $monthStart);
+    } else {
+      http_response_code(400);
+      $monthStart = $today->modify('first day of this month');
+    }
+    $this->view('worker/dashboard', compact('user', 'today', 'monthStart', 'error') + $calendar);
   }
 
   public function profile(): void {

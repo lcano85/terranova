@@ -249,6 +249,7 @@ class Security
     $add('admin.shifts', 'Turnos', '/admin/shifts', 22, 'admin', 'admin.personal');
     $add('admin.areas', 'Áreas', '/admin/areas', 23, 'admin', 'admin.personal');
     $add('admin.attendance', 'Asistencia', '/admin/attendance', 24, 'admin', 'admin.personal');
+    $add('admin.attendance_calendar', 'Asistencia por empleado', '/admin/attendance-calendar', 24, 'admin', 'admin.personal');
     $add('admin.payroll', 'Pagos', '/admin/payroll', 25, 'admin', 'admin.personal');
     $add('admin.rhe_payments', 'Pago RHE', '/admin/rhe-payments', 25, 'admin', 'admin.personal');
     $add('admin.incentives', 'Incentivos y bonos', '/admin/incentives', 26, 'admin', 'admin.personal');
@@ -452,6 +453,7 @@ class Security
       JOIN security_role_permissions rp ON rp.role_id=r.id
       JOIN security_permissions p ON p.id=rp.permission_id AND p.is_active=1
       WHERE u.id=?
+        AND (p.permission_key <> 'admin.attendance_calendar' OR u.role='admin')
     ");
     $st->execute([$userId]);
     return self::$permissionCache[$userId] = array_column($st->fetchAll(), 'permission_key');
