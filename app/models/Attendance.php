@@ -3,6 +3,12 @@ require_once __DIR__ . '/../core/Database.php';
 
 class Attendance
 {
+  public const MANUAL_REASONS = [
+    'regularizacion' => 'Regularización',
+    'caida_sistema' => 'Caída de sistema',
+    'por_error' => 'Por error',
+  ];
+
   private static function isOvernightShift(?string $startTime, ?string $endTime): bool
   {
     return !empty($startTime) && !empty($endTime) && $endTime <= $startTime;
@@ -90,6 +96,41 @@ class Attendance
 
     $st = Database::conn()->prepare($sql);
     $st->execute($params);
+    return $st->fetchAll();
+  }
+
+  public static function calendarMonth(mixed $month, DateTimeImmutable $today): ?DateTimeImmutable
+  {
+    if (!is_string($month) || !preg_match('/^[1-9][0-9]{3}-(0[1-9]|1[0-2])$/D', $month) || $month === '9999-12') {
+      return null;
+    }
+    return DateTimeImmutable::createFromFormat('!Y-m', $month, $today->getTimezone()) ?: null;
+  }
+
+  public static function calendarForWorker(int $userId, DateTimeImmutable $monthStart): array
+  {
+    $marksByDay = [];
+    $totals = ['in' => 0, 'out' => 0];
+    foreach (self::marksForMonth($userId, $monthStart) as $mark) {
+      $marksByDay[substr($mark['marked_at'], 0, 10)][] = $mark;
+      $totals[$mark['mark_type']]++;
+    }
+    return compact('marksByDay', 'totals');
+  }
+
+  public static function marksForMonth(int $userId, DateTimeImmutable $monthStart): array
+  {
+    $st = Database::conn()->prepare("
+      SELECT mark_type, marked_at
+      FROM attendance
+      WHERE user_id=? AND mark_type IN ('in', 'out') AND marked_at >= ? AND marked_at < ?
+      ORDER BY marked_at ASC, id ASC
+    ");
+    $st->execute([
+      $userId,
+      $monthStart->format('Y-m-d H:i:s'),
+      $monthStart->modify('+1 month')->format('Y-m-d H:i:s'),
+    ]);
     return $st->fetchAll();
   }
 
@@ -196,20 +237,25 @@ class Attendance
     ?string $ip,
     ?float $lat,
     ?float $lng,
-    ?string $ua
+    ?string $ua,
+    ?string $reason = null
   ): void {
-    $st = Database::conn()->prepare("
-    INSERT INTO attendance (user_id, mark_type, marked_at, minutes_late, latitude, longitude, ip_address, user_agent)
-    VALUES (?,?,?,?,?,?,?,?)
-  ");
+    $columns = 'user_id, mark_type, marked_at, minutes_late, latitude, longitude, ip_address, user_agent';
+    $params = [$userId, $type, $markedAt, $late, $lat, $lng, $ip, $ua];
+    if ($reason !== null) {
+      $columns .= ', reason';
+      $params[] = $reason;
+    }
 
-    $st->execute([$userId, $type, $markedAt, $late, $lat, $lng, $ip, $ua]);
+    $placeholders = implode(',', array_fill(0, count($params), '?'));
+    $st = Database::conn()->prepare("INSERT INTO attendance ($columns) VALUES ($placeholders)");
+    $st->execute($params);
   }
 
   public static function update(
     int $id, int $userId, string $type, string $markedAt, int $late,
     ?string $ip, ?float $lat, ?float $lng, ?string $ua,
-    ?int $actorUserId = null, ?array $providedFields = null
+    ?int $actorUserId = null, ?array $providedFields = null, ?string $reason = null
   ): void {
     $pdo = Database::conn();
     $ownsTransaction = !$pdo->inTransaction();
@@ -224,6 +270,9 @@ class Attendance
         'minutes_late' => $late, 'latitude' => $lat, 'longitude' => $lng,
         'ip_address' => $ip, 'user_agent' => $ua,
       ];
+      if ($reason !== null) {
+        $values['reason'] = $reason;
+      }
       // Preserve omitted optional fields and only write changed values.
       foreach (['latitude', 'longitude', 'ip_address', 'user_agent'] as $field) {
         if ($providedFields !== null && !in_array($field, $providedFields, true)) {
@@ -254,7 +303,7 @@ class Attendance
       }
       $after = self::find($id);
       $changes = [];
-      foreach (['user_id', 'mark_type', 'marked_at', 'minutes_late', 'latitude', 'longitude', 'ip_address', 'user_agent'] as $field) {
+      foreach (['user_id', 'mark_type', 'marked_at', 'minutes_late', 'latitude', 'longitude', 'ip_address', 'user_agent', 'reason'] as $field) {
         if (($before[$field] ?? null) === ($after[$field] ?? null)) continue;
         $old = $before[$field];
         $new = $after[$field];

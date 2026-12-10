@@ -1447,6 +1447,12 @@ class AdminController extends Controller
           }
         }
 
+        $reason = $_POST['reason'] ?? null;
+        if (in_array($action, ['create', 'update'], true)
+            && (!is_string($reason) || !isset(Attendance::MANUAL_REASONS[$reason]))) {
+          throw new RuntimeException('Selecciona un motivo válido');
+        }
+
         if ($action === 'create') {
           $late = $this->calculateMinutesLate($userId, $type, $markedAt);
           $ip = trim((string)($_POST['ip_address'] ?? ''));
@@ -1462,7 +1468,8 @@ class AdminController extends Controller
             $ip !== '' ? $ip : null,
             $lat,
             $lng,
-            $ua !== '' ? $ua : null
+            $ua !== '' ? $ua : null,
+            $reason
           );
           $msg = ['type' => 'success', 'text' => 'Asistencia registrada'];
         }
@@ -1486,7 +1493,8 @@ class AdminController extends Controller
             $lng,
             $ua !== '' ? $ua : null,
             (int)(Auth::user()['id'] ?? 0),
-            array_keys($_POST)
+            array_keys($_POST),
+            $reason
           );
           $msg = ['type' => 'success', 'text' => 'Asistencia actualizada'];
         }

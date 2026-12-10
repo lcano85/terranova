@@ -34,6 +34,7 @@ class App {
       '/admin/tasks' => ['AdminController', 'tasks'],
       '/admin/promotions' => ['AdminController', 'promotions'],
       '/admin/attendance' => ['AdminController', 'attendance'],
+      '/admin/attendance-calendar' => ['AttendanceCalendarController', 'index'],
       '/admin/payroll' => ['AdminController', 'payroll'],
       '/admin/rhe-payments' => ['RhePaymentController', 'index'],
       '/admin/rhe-payments/image' => ['RhePaymentController', 'image'],

@@ -59,6 +59,7 @@ $attendanceHistory = Attendance::historyForItems(array_column($rows, 'id'));
               <th>Documento</th>
               <th>Trabajador</th>
               <th>Tipo</th>
+              <th>Motivo</th>
               <th>Fecha/Hora</th>
               <th>Tardanza</th>
               <th>IP</th><th>Ubicación</th>
@@ -77,6 +78,7 @@ $attendanceHistory = Attendance::historyForItems(array_column($rows, 'id'));
                     <?= $r['mark_type'] === 'in' ? 'Entrada' : 'Salida' ?>
                   </span>
                 </td>
+                <td><?= Helpers::e(Attendance::MANUAL_REASONS[$r['reason'] ?? ''] ?? '-') ?></td>
                 <td><?= Helpers::e(Helpers::formatDateTime($r['marked_at'])) ?></td>
                 <td><?= (int)$r['minutes_late'] ?> min</td>
                 <td><?= Helpers::e($r['ip_address'] ?? '-') ?></td>
@@ -133,6 +135,15 @@ $attendanceHistory = Attendance::historyForItems(array_column($rows, 'id'));
                             <label class="form-label">Fecha y hora</label>
                             <input type="datetime-local" step="1" class="form-control" name="marked_at" value="<?= Helpers::e(date('Y-m-d\TH:i:s', strtotime($r['marked_at']))) ?>" required>
                           </div>
+                          <div class="col-md-12">
+                            <label class="form-label" for="attendance-reason-<?= (int)$r['id'] ?>">Motivo</label>
+                            <select class="form-select" id="attendance-reason-<?= (int)$r['id'] ?>" name="reason" required>
+                              <option value="">Selecciona motivo</option>
+                              <?php foreach (Attendance::MANUAL_REASONS as $value => $label): ?>
+                                <option value="<?= Helpers::e($value) ?>" <?= ($r['reason'] ?? null) === $value ? 'selected' : '' ?>><?= Helpers::e($label) ?></option>
+                              <?php endforeach; ?>
+                            </select>
+                          </div>
                           <div class="col-md-6">
                             <label class="form-label">IP</label>
                             <input class="form-control" name="ip_address" value="<?= Helpers::e($r['ip_address'] ?? '') ?>">
@@ -165,7 +176,7 @@ $attendanceHistory = Attendance::historyForItems(array_column($rows, 'id'));
               </div>
             <?php endforeach; ?>
             <?php if (empty($rows)): ?>
-              <tr><td colspan="9" class="text-muted">Sin registros para los filtros</td></tr>
+              <tr><td colspan="10" class="text-muted">Sin registros para los filtros</td></tr>
             <?php endif; ?>
           </tbody>
         </table>
@@ -208,6 +219,15 @@ $attendanceHistory = Attendance::historyForItems(array_column($rows, 'id'));
                   <label class="form-label">Fecha y hora</label>
                   <input type="datetime-local" class="form-control" name="marked_at" value="<?= Helpers::e(date('Y-m-d\TH:i')) ?>" required>
                 </div>
+                <div class="col-md-12">
+                  <label class="form-label" for="attendance-reason">Motivo</label>
+                  <select class="form-select" id="attendance-reason" name="reason" required>
+                    <option value="">Selecciona motivo</option>
+                    <?php foreach (Attendance::MANUAL_REASONS as $value => $label): ?>
+                      <option value="<?= Helpers::e($value) ?>"><?= Helpers::e($label) ?></option>
+                    <?php endforeach; ?>
+                  </select>
+                </div>
                 <div class="col-md-6">
                   <label class="form-label">IP</label>
                   <input class="form-control" name="ip_address">
@@ -238,11 +258,12 @@ $attendanceHistory = Attendance::historyForItems(array_column($rows, 'id'));
   </div>
 </div>
 <?php
-$historyLabels = ['user_id' => 'Trabajador', 'mark_type' => 'Tipo', 'marked_at' => 'Fecha / Hora', 'minutes_late' => 'Tardanza (min)', 'latitude' => 'Latitud', 'longitude' => 'Longitud', 'ip_address' => 'IP', 'user_agent' => 'User agent'];
+$historyLabels = ['user_id' => 'Trabajador', 'mark_type' => 'Tipo', 'marked_at' => 'Fecha / Hora', 'minutes_late' => 'Tardanza (min)', 'latitude' => 'Latitud', 'longitude' => 'Longitud', 'ip_address' => 'IP', 'user_agent' => 'User agent', 'reason' => 'Motivo'];
 $historyValue = static function (string $field, $value): string {
   if ($value === null || $value === '') return 'Sin dato';
   if ($field === 'mark_type') return $value === 'in' ? 'Entrada' : 'Salida';
   if ($field === 'marked_at') return date('d/m/Y H:i:s', strtotime($value));
+  if ($field === 'reason') return Attendance::MANUAL_REASONS[$value] ?? (string)$value;
   return (string)$value;
 };
 foreach ($rows as $attendanceRow):
