@@ -146,8 +146,19 @@ $annualUnits = array_sum($unitsByMonth);
 
     <div class="card shadow-sm mb-3">
       <div class="card-body">
-        <h5 class="mb-1">Productos vendidos por mes</h5>
-        <div class="text-muted small mb-3">Comparacion mensual por unidades de los 10 productos mas vendidos<?= $categoryId > 0 ? ' en la categoria seleccionada' : '' ?>.</div>
+        <div class="d-flex flex-wrap align-items-start justify-content-between gap-3 mb-3">
+          <div>
+            <h5 class="mb-1">Productos vendidos por mes</h5>
+            <div class="text-muted small">Unidades e importe mensual de los 10 productos más vendidos<?= $categoryId > 0 ? ' en la categoría seleccionada' : '' ?>.</div>
+          </div>
+          <fieldset id="productChartMetric" class="btn-group btn-group-sm">
+            <legend class="visually-hidden">Medida del gráfico de productos</legend>
+            <input type="radio" class="btn-check" name="product_metric" id="productMetricUnits" value="units" checked>
+            <label class="btn btn-outline-primary" for="productMetricUnits">Unidades</label>
+            <input type="radio" class="btn-check" name="product_metric" id="productMetricSales" value="sales">
+            <label class="btn btn-outline-primary" for="productMetricSales">Venta en soles</label>
+          </fieldset>
+        </div>
         <div style="height: 420px"><canvas id="productSalesChart"></canvas></div>
       </div>
     </div>
@@ -155,7 +166,7 @@ $annualUnits = array_sum($unitsByMonth);
     <div class="card shadow-sm">
       <div class="card-body">
         <h5 class="mb-1">Detalle mensual por categoria y producto</h5>
-        <div class="text-muted small mb-3">Cada mes muestra cantidad vendida y venta total para identificar aumentos o disminuciones.</div>
+        <div class="text-muted small mb-3">En azul, la mayor cantidad vendida de cada categoría por mes y su importe. Si hay empate, se resaltan todos los productos empatados.</div>
         <div class="table-responsive">
           <table class="table table-sm table-bordered align-middle text-nowrap">
             <thead class="table-light">
@@ -171,13 +182,29 @@ $annualUnits = array_sum($unitsByMonth);
             </thead>
             <tbody>
               <?php foreach ($groupedProducts as $category => $categoryProducts): ?>
+                <?php
+                $maxUnitsByMonth = array_fill(1, 12, 0.0);
+                foreach ($categoryProducts as $product) {
+                  foreach ($product['months'] as $month => $values) {
+                    $maxUnitsByMonth[$month] = max($maxUnitsByMonth[$month], $values['units']);
+                  }
+                }
+                ?>
                 <tr class="table-primary"><th colspan="27"><?= Helpers::e($category) ?></th></tr>
                 <?php foreach ($categoryProducts as $product): ?>
                   <tr>
                     <td><?= Helpers::e($product['name']) ?></td>
                     <?php for ($month = 1; $month <= 12; $month++): ?>
-                      <td class="text-end"><?= statisticsNumber($product['months'][$month]['units']) ?></td>
-                      <td class="text-end"><?= statisticsMoney($product['months'][$month]['sales']) ?></td>
+                      <?php
+                      $values = $product['months'][$month];
+                      $isLeader = $maxUnitsByMonth[$month] > 0 && $values['units'] === $maxUnitsByMonth[$month];
+                      $highlight = $isLeader ? ' table-primary text-primary-emphasis fw-bold' : '';
+                      ?>
+                      <td class="text-end<?= $highlight ?>">
+                        <?php if ($isLeader): ?><span class="visually-hidden">Mayor cantidad del mes: </span><?php endif; ?>
+                        <?= statisticsNumber($values['units']) ?>
+                      </td>
+                      <td class="text-end<?= $highlight ?>"><?= statisticsMoney($values['sales']) ?></td>
                     <?php endfor; ?>
                     <td class="text-end fw-semibold"><?= statisticsNumber($product['total_units']) ?></td>
                     <td class="text-end fw-semibold"><?= statisticsMoney($product['total_sales']) ?></td>
@@ -228,13 +255,46 @@ $annualUnits = array_sum($unitsByMonth);
   const palette = ['#0d6efd','#198754','#dc3545','#fd7e14','#6f42c1','#20c997','#d63384','#0dcaf0','#6c757d','#ffc107'];
   const productData = <?= json_encode(array_map(static fn(array $product): array => [
     'label' => $product['name'],
-    'data' => array_values(array_map(static fn(array $month): float => $month['units'], $product['months'])),
+    'units' => array_column($product['months'], 'units'),
+    'sales' => array_column($product['months'], 'sales'),
   ], $chartProducts), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
-  const productCanvas = document.getElementById('productSalesChart');
-  new Chart(productCanvas, {
+  const quantity = new Intl.NumberFormat('es-PE', { maximumFractionDigits: 2 });
+  const productChart = new Chart(document.getElementById('productSalesChart'), {
     type: 'line',
-    data: { labels, datasets: productData.map((dataset, index) => ({ ...dataset, borderColor: palette[index], backgroundColor: palette[index], tension: .2 })) },
-    options: { responsive: true, maintainAspectRatio: false, interaction: { mode: 'index', intersect: false }, scales: { y: { beginAtZero: true, title: { display: true, text: 'Cantidad vendida' } } } }
+    data: {
+      labels,
+      datasets: productData.map((product, index) => ({
+        label: product.label, data: product.units, borderColor: palette[index], backgroundColor: palette[index], tension: .2,
+      })),
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      interaction: { mode: 'index', intersect: false },
+      scales: { y: { beginAtZero: true, title: { display: true, text: 'Cantidad vendida' }, ticks: { callback: value => quantity.format(value) } } },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            label: ({ datasetIndex, dataIndex }) => {
+              const product = productData[datasetIndex];
+              return `${product.label}: ${quantity.format(product.units[dataIndex])} unid. · ${money.format(product.sales[dataIndex])}`;
+            },
+            footer: items => {
+              const total = items.reduce((sum, { datasetIndex, dataIndex }) => sum + productData[datasetIndex].sales[dataIndex], 0);
+              return `Venta de productos visibles: ${money.format(total)}`;
+            },
+          },
+        },
+      },
+    },
+  });
+  document.getElementById('productChartMetric').addEventListener('change', ({ target }) => {
+    const metric = target.value;
+    const showSales = metric === 'sales';
+    productChart.data.datasets.forEach((dataset, index) => { dataset.data = productData[index][metric]; });
+    productChart.options.scales.y.title.text = showSales ? 'Venta en soles' : 'Cantidad vendida';
+    productChart.options.scales.y.ticks.callback = value => showSales ? money.format(value) : quantity.format(value);
+    productChart.update();
   });
 })();
 </script>
