@@ -2071,13 +2071,29 @@ class AdminController extends Controller
   public function recipes(): void
   {
     Auth::requireRole('admin');
-    $msg = null;
+    $msg = $_SESSION['recipe_message'] ?? null;
+    unset($_SESSION['recipe_message']);
 
     if (Helpers::isPost()) {
       Csrf::check();
       $action = $_POST['action'] ?? '';
 
       try {
+        if ($action === 'create') {
+          $area = is_string($_POST['area_type'] ?? null) ? $_POST['area_type'] : '';
+          $approved = isset($_POST['approved']);
+          Recipe::create(
+            (int)Auth::user()['id'],
+            $area,
+            is_string($_POST['title'] ?? null) ? $_POST['title'] : '',
+            (array)($_POST['ingredients'] ?? []),
+            is_string($_POST['preparation'] ?? null) ? $_POST['preparation'] : '',
+            $approved
+          );
+          $_SESSION['recipe_message'] = ['type' => 'success', 'text' => 'Receta creada.'];
+          Helpers::redirect('/admin/recipes?' . http_build_query(['area_type' => $area, 'status' => $approved ? 'approved' : 'pending']));
+        }
+
         if ($action === 'update') {
           Recipe::updateByAdmin(
             (int)($_POST['id'] ?? 0),
@@ -2099,8 +2115,8 @@ class AdminController extends Controller
       }
     }
 
-    $areaType = $_GET['area_type'] ?? '';
-    $status = $_GET['status'] ?? '';
+    $areaType = is_string($_GET['area_type'] ?? null) ? $_GET['area_type'] : '';
+    $status = is_string($_GET['status'] ?? null) ? $_GET['status'] : '';
     $recipes = Recipe::allForAdmin($areaType, $status);
     $this->view('admin/recipes', compact('msg', 'recipes', 'areaType', 'status'));
   }
