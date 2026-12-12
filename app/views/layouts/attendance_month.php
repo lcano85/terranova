@@ -9,6 +9,7 @@ $leadingDays = (int)$monthStart->format('N') - 1;
 <style>
   .attendance-month-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .45rem; }
   .attendance-month-day { min-width: 0; min-height: 7rem; padding: .65rem; border: 1px solid #e1e5ed; border-radius: .5rem; background: #fff; }
+  .attendance-month-day.no-marks { background: #fff1f2; border-color: #e3a1a8; color: #8b202a; }
   .attendance-month-day.has-marks { border-top: 3px solid #2760bc; }
   .attendance-month-day h3 { font-size: .95rem; margin-bottom: .45rem; }
   .attendance-month-weekday { font-size: .8rem; font-weight: 600; color: #495057; text-align: center; }
@@ -54,16 +55,17 @@ $leadingDays = (int)$monthStart->format('N') - 1;
       $date = $monthValue . '-' . str_pad((string)$day, 2, '0', STR_PAD_LEFT);
       $weekday = $weekdays[($leadingDays + $day - 1) % 7];
       $marks = $marksByDay[$date] ?? [];
+      $highlight = !empty($highlightMissingDays) && !$marks && $date < $today->format('Y-m-d');
       $dateLabel = $weekday . ' ' . $day . ' de ' . $months[(int)$monthStart->format('n') - 1];
       ?>
-      <article class="attendance-month-day<?= $marks ? ' has-marks' : '' ?>" aria-labelledby="attendance-day-<?= $day ?>">
+      <article class="attendance-month-day<?= $marks ? ' has-marks' : ($highlight ? ' no-marks' : '') ?>" aria-labelledby="attendance-day-<?= $day ?>">
         <h3 id="attendance-day-<?= $day ?>">
           <time datetime="<?= Helpers::e($date) ?>" aria-label="<?= Helpers::e($dateLabel) ?>"<?= $date === $today->format('Y-m-d') ? ' aria-current="date"' : '' ?>>
             <span class="attendance-month-mobile-day"><?= Helpers::e($weekday) ?> </span><?= $day ?>
           </time>
         </h3>
         <?php if (!$marks): ?>
-          <p class="small text-muted mb-0">Sin marcaciones</p>
+          <p class="small mb-0 <?= $highlight ? 'fw-semibold' : 'text-muted' ?>">Sin marcaciones</p>
         <?php else: ?>
           <ul class="attendance-month-marks">
             <?php foreach ($marks as $mark): ?>
