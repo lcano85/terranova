@@ -126,24 +126,31 @@ $recipe = ['title' => '', 'area_type' => $areaType ?: 'cocina', 'ingredients' =>
 require __DIR__ . '/recipe_form.php';
 ?>
 
+<template id="new-ingredient-row">
+  <div class="input-group" data-ingredient-row>
+    <input class="form-control" name="ingredients[]" aria-label="Ingrediente" placeholder="Nuevo ingrediente">
+    <button type="button" class="btn btn-outline-danger js-remove-ingredient" aria-label="Quitar ingrediente">Quitar</button>
+  </div>
+</template>
 <script>
-  document.addEventListener('DOMContentLoaded', function () {
-    document.querySelectorAll('.js-add-ingredient').forEach(function (button) {
-      button.addEventListener('click', function () {
-        const target = document.getElementById(button.dataset.target);
-        if (!target) {
-          return;
-        }
+  document.addEventListener('click', function (event) {
+    const add = event.target.closest('.js-add-ingredient');
+    if (add) {
+      const list = document.getElementById(add.dataset.target);
+      const row = document.getElementById('new-ingredient-row').content.firstElementChild.cloneNode(true);
+      list.appendChild(row);
+      row.querySelector('input').focus();
+      return;
+    }
 
-        const input = document.createElement('input');
-        input.className = 'form-control';
-        input.name = 'ingredients[]';
-        input.placeholder = 'Nuevo ingrediente';
-        input.setAttribute('aria-label', 'Ingrediente');
-        target.appendChild(input);
-        input.focus();
-      });
-    });
+    const remove = event.target.closest('.js-remove-ingredient');
+    if (remove) {
+      const row = remove.closest('[data-ingredient-row]');
+      const nextField = (row.nextElementSibling || row.previousElementSibling)?.querySelector('input');
+      const addButton = row.closest('form').querySelector('.js-add-ingredient');
+      row.remove();
+      (nextField || addButton).focus();
+    }
   });
 </script>
 <?php require __DIR__ . '/../layouts/footer.php'; ?>
