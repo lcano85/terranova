@@ -1,11 +1,6 @@
 <?php
 require __DIR__ . '/../layouts/header.php';
 Auth::requireRole('admin');
-require_once __DIR__ . '/../../core/Pagination.php';
-
-$latestPagination = Pagination::paginateArray($latest, 'latest_page', 'latest_per_page');
-$latest = $latestPagination['rows'];
-$latestPaginationMeta = $latestPagination['meta'];
 ?>
 <div class="app-shell d-flex">
   <?php require __DIR__ . '/../layouts/sidebar_admin.php'; ?>
@@ -38,6 +33,16 @@ $latestPaginationMeta = $latestPagination['meta'];
       </div>
     </div>
 
+    <?php if ($showCalendar): ?>
+      <?php require __DIR__ . '/dashboard_attendance.php'; ?>
+    <?php else: ?>
+      <?php
+      require_once __DIR__ . '/../../core/Pagination.php';
+
+      $latestPagination = Pagination::paginateArray($latest, 'latest_page', 'latest_per_page');
+      $latest = $latestPagination['rows'];
+      $latestPaginationMeta = $latestPagination['meta'];
+      ?>
     <div class="card shadow-sm">
       <div class="card-body">
         <div class="fw-bold mb-2">Últimas marcaciones</div>
@@ -80,6 +85,7 @@ $latestPaginationMeta = $latestPagination['meta'];
       </div>
     </div>
 
+    <?php endif; ?>
   </div>
 </div>
 <?php require __DIR__ . '/../layouts/footer.php'; ?>
