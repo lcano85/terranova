@@ -71,6 +71,9 @@ class Recipe
   {
     $clean = [];
     foreach ($ingredients as $ingredient) {
+      if (!is_string($ingredient)) {
+        continue;
+      }
       $value = preg_replace('/\s+/u', ' ', trim((string)$ingredient)) ?? trim((string)$ingredient);
       if ($value !== '') {
         $clean[] = $value;
@@ -80,7 +83,7 @@ class Recipe
     return $clean;
   }
 
-  public static function create(int $userId, string $areaType, string $title, array $ingredients, string $preparation): int
+  public static function create(int $userId, string $areaType, string $title, array $ingredients, string $preparation, bool $approved = false): int
   {
     self::ensureSchema();
     $title = trim($title);
@@ -90,8 +93,8 @@ class Recipe
     if (!in_array($areaType, ['cocina', 'barra'], true)) {
       throw new RuntimeException('Area no autorizada para registrar recetas.');
     }
-    if ($title === '') {
-      throw new RuntimeException('El titulo del producto es obligatorio.');
+    if ($title === '' || mb_strlen($title) > 180) {
+      throw new RuntimeException('Ingresa un título de 1 a 180 caracteres.');
     }
     if (empty($ingredients)) {
       throw new RuntimeException('Debes agregar al menos un ingrediente.');
@@ -105,10 +108,10 @@ class Recipe
 
     try {
       $st = $pdo->prepare("
-        INSERT INTO recipes (user_id, area_type, title, preparation, status)
-        VALUES (?, ?, ?, ?, 'pending')
+        INSERT INTO recipes (user_id, area_type, title, preparation, status, approved_at)
+        VALUES (?, ?, ?, ?, ?, IF(?, NOW(), NULL))
       ");
-      $st->execute([$userId, $areaType, $title, $preparation]);
+      $st->execute([$userId, $areaType, $title, $preparation, $approved ? 'approved' : 'pending', (int)$approved]);
       $recipeId = (int)$pdo->lastInsertId();
 
       $ingredientSt = $pdo->prepare("
@@ -210,8 +213,8 @@ class Recipe
     if (!in_array($areaType, ['cocina', 'barra'], true)) {
       throw new RuntimeException('Area de recetario no valida.');
     }
-    if ($title === '') {
-      throw new RuntimeException('El titulo del producto es obligatorio.');
+    if ($title === '' || mb_strlen($title) > 180) {
+      throw new RuntimeException('Ingresa un título de 1 a 180 caracteres.');
     }
     if (empty($ingredients)) {
       throw new RuntimeException('Debes agregar al menos un ingrediente.');
@@ -224,6 +227,11 @@ class Recipe
     $pdo->beginTransaction();
 
     try {
+      $lock = $pdo->prepare('SELECT id FROM recipes WHERE id=? FOR UPDATE');
+      $lock->execute([$id]);
+      if (!$lock->fetchColumn()) {
+        throw new RuntimeException('La receta ya no está disponible.');
+      }
       $st = $pdo->prepare("
         UPDATE recipes
         SET area_type=?, title=?, preparation=?, status=?, approved_at={$approvedAtSql}

@@ -14,6 +14,7 @@ $recipesPaginationMeta = $recipesPagination['meta'];
   <div class="content p-4">
     <div class="page-toolbar mb-3">
       <h3 class="mb-0">Recetario</h3>
+      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#modalRecipeNew">Nueva receta</button>
     </div>
 
     <?php if (!empty($msg)): ?>
@@ -57,6 +58,7 @@ $recipesPaginationMeta = $recipesPagination['meta'];
           <?php foreach ($recipes as $recipe): ?>
             <?php
               $modalId = 'modalRecipe' . (int)$recipe['id'];
+              $copyModalId = 'modalRecipeCopy' . (int)$recipe['id'];
               $areaLabel = $recipe['area_type'] === 'cocina' ? 'Cocina' : 'Barra';
               $statusLabel = $recipe['status'] === 'approved' ? 'Aprobada' : 'Pendiente';
               $statusClass = $recipe['status'] === 'approved' ? 'success' : 'warning';
@@ -83,8 +85,9 @@ $recipesPaginationMeta = $recipesPagination['meta'];
                 <div class="fw-semibold small mb-1">Preparacion</div>
                 <div class="mb-3" style="white-space: pre-line;"><?= Helpers::e($recipe['preparation']) ?></div>
 
-                <div class="d-flex gap-2">
+                <div class="d-flex flex-wrap gap-2">
                   <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#<?= Helpers::e($modalId) ?>">Editar</button>
+                  <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#<?= Helpers::e($copyModalId) ?>">Copiar y editar</button>
                   <form method="POST" onsubmit="return confirm('Eliminar esta receta?');">
                     <input type="hidden" name="_csrf" value="<?= Helpers::e(Csrf::token()) ?>">
                     <input type="hidden" name="action" value="delete">
@@ -95,66 +98,18 @@ $recipesPaginationMeta = $recipesPagination['meta'];
               </div>
             </div>
 
-            <div class="modal fade" id="<?= Helpers::e($modalId) ?>" tabindex="-1">
-              <div class="modal-dialog modal-lg">
-                <div class="modal-content">
-                  <form method="POST">
-                    <input type="hidden" name="_csrf" value="<?= Helpers::e(Csrf::token()) ?>">
-                    <input type="hidden" name="action" value="update">
-                    <input type="hidden" name="id" value="<?= (int)$recipe['id'] ?>">
+            <?php
+            $editing = true;
+            $copying = false;
+            require __DIR__ . '/recipe_form.php';
 
-                    <div class="modal-header">
-                      <h5 class="modal-title">Editar receta</h5>
-                      <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
-                    </div>
-
-                    <div class="modal-body">
-                      <div class="row g-3">
-                        <div class="col-md-8">
-                          <label class="form-label">Titulo del producto</label>
-                          <input class="form-control" name="title" value="<?= Helpers::e($recipe['title']) ?>" required maxlength="180">
-                        </div>
-                        <div class="col-md-4">
-                          <label class="form-label">Area</label>
-                          <select class="form-select" name="area_type" required>
-                            <option value="cocina" <?= $recipe['area_type'] === 'cocina' ? 'selected' : '' ?>>Cocina</option>
-                            <option value="barra" <?= $recipe['area_type'] === 'barra' ? 'selected' : '' ?>>Barra</option>
-                          </select>
-                        </div>
-
-                        <div class="col-md-12">
-                          <div class="d-flex justify-content-between align-items-center mb-2">
-                            <label class="form-label mb-0">Ingredientes</label>
-                            <button type="button" class="btn btn-sm btn-outline-primary js-add-ingredient" data-target="ingredients<?= (int)$recipe['id'] ?>">+ Agregar ingrediente</button>
-                          </div>
-                          <div id="ingredients<?= (int)$recipe['id'] ?>" class="d-flex flex-column gap-2">
-                            <?php foreach ($recipe['ingredients'] as $ingredient): ?>
-                              <input class="form-control" name="ingredients[]" value="<?= Helpers::e($ingredient) ?>" required>
-                            <?php endforeach; ?>
-                          </div>
-                        </div>
-
-                        <div class="col-md-12">
-                          <label class="form-label">Preparacion</label>
-                          <textarea class="form-control" name="preparation" rows="6" required><?= Helpers::e($recipe['preparation']) ?></textarea>
-                        </div>
-
-                        <div class="col-md-12">
-                          <div class="form-check">
-                            <input class="form-check-input" type="checkbox" name="approved" id="approved<?= (int)$recipe['id'] ?>" <?= $recipe['status'] === 'approved' ? 'checked' : '' ?>>
-                            <label class="form-check-label" for="approved<?= (int)$recipe['id'] ?>">Aprobada y visible para trabajadores</label>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div class="modal-footer">
-                      <button class="btn btn-primary">Guardar cambios</button>
-                    </div>
-                  </form>
-                </div>
-              </div>
-            </div>
+            $modalId = $copyModalId;
+            $editing = false;
+            $copying = true;
+            $recipe['title'] = mb_substr($recipe['title'], 0, 172) . ' (copia)';
+            $recipe['status'] = 'pending';
+            require __DIR__ . '/recipe_form.php';
+            ?>
           <?php endforeach; ?>
         </div>
       </div>
@@ -162,6 +117,14 @@ $recipesPaginationMeta = $recipesPagination['meta'];
     </div>
   </div>
 </div>
+
+<?php
+$modalId = 'modalRecipeNew';
+$editing = false;
+$copying = false;
+$recipe = ['title' => '', 'area_type' => $areaType ?: 'cocina', 'ingredients' => [''], 'preparation' => '', 'status' => 'pending'];
+require __DIR__ . '/recipe_form.php';
+?>
 
 <script>
   document.addEventListener('DOMContentLoaded', function () {
@@ -176,7 +139,9 @@ $recipesPaginationMeta = $recipesPagination['meta'];
         input.className = 'form-control';
         input.name = 'ingredients[]';
         input.placeholder = 'Nuevo ingrediente';
+        input.setAttribute('aria-label', 'Ingrediente');
         target.appendChild(input);
+        input.focus();
       });
     });
   });
