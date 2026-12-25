@@ -14,6 +14,13 @@ class Attendance
     return !empty($startTime) && !empty($endTime) && $endTime <= $startTime;
   }
 
+  // Split the rest interval between night shifts so late exits stay with the preceding shift.
+  private static function dayBoundary(?string $start, ?string $end): string
+  {
+    if (!self::isOvernightShift($start, $end)) return '00:00:00';
+    return date('H:i:s', intdiv(strtotime($start) + strtotime($end), 2));
+  }
+
   private static function resolveWorkDate(string $markedAt, bool $overnightShift, ?string $endTime): string
   {
     $dt = new DateTime($markedAt);
@@ -142,6 +149,7 @@ class Attendance
     ?string $shiftEndTime = null
   ): array {
     $overnightShift = self::isOvernightShift($shiftStartTime, $shiftEndTime);
+    $boundary = self::dayBoundary($shiftStartTime, $shiftEndTime);
     $queryTo = new DateTime($toDate . ' 23:59:59');
     if ($overnightShift) {
       $queryTo->modify('+1 day');
@@ -168,7 +176,8 @@ class Attendance
 
     $daysMap = [];
     foreach ($rows as $row) {
-      $workDate = self::resolveWorkDate($row['marked_at'], $overnightShift, $shiftEndTime);
+      $workDate = self::resolveWorkDate($row['marked_at'], $overnightShift,
+        $row['mark_type'] === 'out' ? $boundary : $shiftEndTime);
       if ($workDate < $fromDate || $workDate > $toDate) {
         continue;
       }
@@ -227,6 +236,84 @@ class Attendance
       'total_seconds' => $totalSeconds,
       'total_minutes_late' => $totalLate
     ];
+  }
+
+  public static function workerDay(int $id, DateTimeImmutable $day, bool $lock = false): array
+  {
+    $db = Database::conn();
+    $st = $db->prepare("SELECT u.first_name,u.last_name,s.start_time,s.end_time
+      FROM users u LEFT JOIN shifts s ON s.id=u.shift_id
+      WHERE u.id=? AND u.role='worker' AND u.is_active=1" . ($lock ? ' FOR UPDATE' : ''));
+    $st->execute([$id]);
+    $worker = $st->fetch();
+    if (!$worker) throw new DomainException('Trabajador no disponible.');
+    $start = $worker['start_time'];
+    $end = $worker['end_time'];
+    $boundary = $day->modify(self::dayBoundary($start, $end));
+    $next = $boundary->modify('+1 day');
+    $query = $db->prepare("SELECT mark_type,marked_at FROM attendance
+      WHERE user_id=? AND marked_at>=? AND marked_at<? ORDER BY marked_at" . ($lock ? ' FOR UPDATE' : ''));
+    $query->execute([$id, $boundary->format('Y-m-d H:i:s'), $next->format('Y-m-d H:i:s')]);
+    $marks = ['in'=>[], 'out'=>[]];
+    foreach ($query as $row) $marks[$row['mark_type']][] = $row['marked_at'];
+    return compact('worker','boundary','next','marks');
+  }
+
+  public static function regularize(int $id, DateTimeImmutable $day, array $input): void
+  {
+    $reason = $input['reason'] ?? null;
+    if (!is_string($reason) || !isset(self::MANUAL_REASONS[$reason])) {
+      throw new DomainException('Selecciona el motivo de la regularización.');
+    }
+    $db = Database::conn();
+    $db->beginTransaction();
+    try {
+      $state = self::workerDay($id, $day, true);
+      $worker = $state['worker'];
+      $marks = $state['marks'];
+      $new = [];
+      foreach (['in','out'] as $type) {
+        $time = $input[$type] ?? '';
+        if ($time === '') continue;
+        if ($marks[$type]) throw new DomainException('Esta marcación ya existe. Revisa la jornada.');
+        if (!is_string($time) || !preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $time)) {
+          throw new DomainException('Ingresa una hora válida.');
+        }
+        $at = $day->setTime((int)substr($time,0,2), (int)substr($time,3));
+        if ($type === 'out' && $at < $state['boundary']) $at = $at->modify('+1 day');
+        if ($at < $state['boundary'] || $at >= $state['next']) {
+          throw new DomainException('La hora de entrada no corresponde a la jornada elegida. Revisa la fecha de inicio.');
+        }
+        if ($at > new DateTimeImmutable('now')) throw new DomainException('No puedes registrar horas futuras.');
+        $new[$type] = $at;
+        $marks[$type][] = $at->format('Y-m-d H:i:s');
+      }
+      if (!$new) throw new DomainException('Ingresa al menos una hora pendiente.');
+      if ($marks['in'] && $marks['out'] && max($marks['in']) >= min($marks['out'])) {
+        throw new DomainException('La salida debe ser posterior a la entrada.');
+      }
+      $actor = trim($worker['first_name'] . ' ' . $worker['last_name']);
+      $audit = $db->prepare('INSERT INTO attendance_history (attendance_id,actor_user_id,actor_name,changes_json) VALUES (?,?,?,?)');
+      foreach ($new as $type => $at) {
+        $late = 0;
+        if ($type === 'in' && $worker['start_time']) {
+          $start = strtotime($worker['start_time'], $day->getTimestamp());
+          $late = max(0, intdiv($at->getTimestamp() - $start, 60));
+        }
+        $stamp = $at->format('Y-m-d H:i:s');
+        self::create($id, $type, $stamp, $late, $_SERVER['REMOTE_ADDR'] ?? null, null, null,
+          mb_substr($_SERVER['HTTP_USER_AGENT'] ?? '', 0, 255), $reason);
+        $changes = [];
+        foreach (['mark_type'=>$type, 'marked_at'=>$stamp, 'reason'=>$reason, 'minutes_late'=>$late] as $field=>$value) {
+          $changes[$field] = ['before'=>null, 'after'=>$value];
+        }
+        $audit->execute([$db->lastInsertId(), $id, $actor, json_encode($changes, JSON_THROW_ON_ERROR)]);
+      }
+      $db->commit();
+    } catch (Throwable $e) {
+      if ($db->inTransaction()) $db->rollBack();
+      throw $e;
+    }
   }
 
   public static function create(

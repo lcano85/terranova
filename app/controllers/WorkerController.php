@@ -378,6 +378,40 @@ class WorkerController extends Controller {
     ));
   }
 
+  public function regularizeAttendance(): void
+  {
+    Auth::requireRole('worker');
+    Auth::requirePermission('worker.regularize_attendance');
+    $user = Auth::user();
+    $id = (int)$user['id'];
+    $post = Helpers::isPost();
+    if ($post) Csrf::check();
+    $today = new DateTimeImmutable('today', new DateTimeZone('America/Lima'));
+    $raw = ($post ? $_POST : $_GET)['day'] ?? $today->format('Y-m-d');
+    $day = is_string($raw) && preg_match('/^[1-9]\d{3}-\d{2}-\d{2}$/D', $raw)
+      ? DateTimeImmutable::createFromFormat('!Y-m-d', $raw, $today->getTimezone()) : false;
+    $error = null;
+    $saved = $_SESSION['regularized_day'] ?? null;
+    unset($_SESSION['regularized_day']);
+    if (!$day || $day->format('Y-m-d') !== $raw || $day > $today) {
+      $error = 'Selecciona una fecha válida hasta hoy.';
+      $day = $today;
+    } elseif ($post) {
+      try {
+        Attendance::regularize($id, $day, $_POST);
+        $_SESSION['regularized_day'] = $raw;
+        header('Location: /worker/regularize-attendance?day=' . $raw, true, 303);
+        exit;
+      } catch (DomainException $e) {
+        $error = $e->getMessage();
+      } catch (Throwable $e) {
+        $error = 'No se pudo guardar la asistencia. Vuelve a intentarlo.';
+      }
+    }
+    $state = Attendance::workerDay($id, $day);
+    $this->view('worker/regularize_attendance', compact('day','today','state','saved','error','user'));
+  }
+
   public function myAttendance(): void {
     Auth::requireRole('worker');
     $user = Auth::user();

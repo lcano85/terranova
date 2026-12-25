@@ -11,7 +11,12 @@ $myAttendancePaginationMeta = $myAttendancePagination['meta'];
   <?php require __DIR__ . '/../layouts/sidebar_worker.php'; ?>
 
   <div class="content p-4">
-    <h3 class="mb-3">Mi asistencia</h3>
+    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between mb-3">
+      <h3 class="mb-0">Mi asistencia</h3>
+      <?php if (Security::hasPermission((int)$user['id'], 'worker.regularize_attendance')): ?>
+        <a class="btn btn-primary" href="/worker/regularize-attendance">Regularizar asistencia</a>
+      <?php endif; ?>
+    </div>
 
     <div class="card shadow-sm">
       <div class="card-body table-responsive">

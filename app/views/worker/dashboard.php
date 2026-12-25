@@ -24,6 +24,9 @@ Auth::requireRole('worker');
         <div class="mt-3 d-flex gap-2 flex-wrap">
           <a class="btn btn-outline-secondary" href="/worker/inventory">Mi inventario</a>
           <a class="btn btn-outline-primary" href="/worker/attendance">Ver mi asistencia</a>
+          <?php if (Security::hasPermission((int)$user['id'], 'worker.regularize_attendance')): ?>
+            <a class="btn btn-primary" href="/worker/regularize-attendance">Regularizar asistencia</a>
+          <?php endif; ?>
         </div>
       </div>
     </div>
