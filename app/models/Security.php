@@ -111,6 +111,7 @@ class Security
     }
 
     $catalog = self::catalog();
+    $newRegularization = !$pdo->query("SELECT id FROM security_permissions WHERE permission_key='worker.regularize_attendance'")->fetchColumn();
     $permissionSt = $pdo->prepare("
       INSERT INTO security_permissions
         (parent_id, permission_key, name, route, menu_order, menu_context, is_menu, is_active)
@@ -133,6 +134,12 @@ class Security
     $ids = [];
     foreach ($pdo->query("SELECT id, permission_key FROM security_permissions")->fetchAll() as $row) {
       $ids[$row['permission_key']] = (int)$row['id'];
+    }
+    // Copy the existing worker audiences only on installation. Respect later revocations.
+    if ($newRegularization) {
+      $pdo->prepare("INSERT IGNORE INTO security_role_permissions (role_id, permission_id)
+        SELECT role_id, ? FROM security_role_permissions WHERE permission_id=?")
+        ->execute([$ids['worker.regularize_attendance'], $ids['worker.attendance']]);
     }
     $parentSt = $pdo->prepare("UPDATE security_permissions SET parent_id=? WHERE permission_key=?");
     foreach ($catalog as $item) {
@@ -298,6 +305,7 @@ class Security
     $add('worker.dashboard', 'Dashboard', '/worker', 110, 'worker');
     $add('worker.self_service', 'Mi gestión', null, 120, 'worker');
     $add('worker.attendance', 'Mi asistencia', '/worker/attendance', 121, 'worker', 'worker.self_service');
+    $add('worker.regularize_attendance', 'Regularizar asistencia', '/worker/regularize-attendance', 122, 'worker', 'worker.self_service');
     $add('worker.payments', 'Pagos', '/worker/payments', 122, 'worker', 'worker.self_service');
     $add('worker.incentives', 'Incentivos y bonos', '/worker/incentives', 1225, 'worker', 'worker.self_service');
     $add('worker.job_functions', 'Mis funciones', '/worker/job-functions', 1226, 'worker', 'worker.self_service');

@@ -70,6 +70,7 @@ class App {
 
       '/worker' => ['WorkerController', 'dashboard'],
       '/worker/attendance' => ['WorkerController', 'myAttendance'],
+      '/worker/regularize-attendance' => ['WorkerController', 'regularizeAttendance'],
       '/worker/leads-cena' => ['AdminController', 'leadDinnerEntries'],
       '/worker/payments' => ['WorkerController', 'payments'],
       '/worker/incentives' => ['WorkerController', 'incentives'],
