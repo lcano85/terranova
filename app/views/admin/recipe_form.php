@@ -29,13 +29,8 @@
               <label class="form-label mb-0">Ingredientes</label>
               <button type="button" class="btn btn-sm btn-outline-primary js-add-ingredient" data-target="ingredients<?= Helpers::e($modalId) ?>">+ Agregar ingrediente</button>
             </div>
-            <div id="ingredients<?= Helpers::e($modalId) ?>" class="d-flex flex-column gap-2">
-              <?php foreach ($recipe['ingredients'] as $ingredient): ?>
-                <div class="input-group" data-ingredient-row>
-                  <input class="form-control" name="ingredients[]" value="<?= Helpers::e($ingredient) ?>" aria-label="Ingrediente" placeholder="Ingrediente">
-                  <button type="button" class="btn btn-outline-danger js-remove-ingredient" aria-label="Quitar ingrediente">Quitar</button>
-                </div>
-              <?php endforeach; ?>
+            <div id="ingredients<?= Helpers::e($modalId) ?>" class="d-flex flex-column gap-2"
+                 data-ingredients="<?= Helpers::e(json_encode($recipe['ingredientRows'] ?? [[]], JSON_THROW_ON_ERROR)) ?>">
             </div>
           </div>
 

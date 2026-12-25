@@ -127,26 +127,174 @@ require __DIR__ . '/recipe_form.php';
 ?>
 
 <template id="new-ingredient-row">
-  <div class="input-group" data-ingredient-row>
-    <input class="form-control" name="ingredients[]" aria-label="Ingrediente" placeholder="Nuevo ingrediente">
-    <button type="button" class="btn btn-outline-danger js-remove-ingredient" aria-label="Quitar ingrediente">Quitar</button>
+  <div class="row g-2 align-items-end border-bottom pb-2" data-ingredient-row>
+    <div class="col-12 small text-muted" hidden></div>
+    <div class="col-12 col-md-5 position-relative">
+      <label class="d-block">Ingrediente
+        <input class="form-control" type="search" placeholder="Buscar insumo…" autocomplete="off"
+               role="combobox" aria-expanded="false" aria-autocomplete="list">
+      </label>
+      <div class="list-group position-absolute start-0 end-0 mx-1 shadow bg-white overflow-auto"
+           style="max-height: 12rem; z-index: 10" role="listbox" hidden></div>
+      <select hidden data-field="supply_id">
+        <option value="">Selecciona un insumo</option>
+        <?php foreach ($catalog['supplies'] as $supply): ?>
+          <option value="<?= (int)$supply['id'] ?>" data-unit="<?= (int)$supply['unit_measure_id'] ?>"><?= Helpers::e($supply['name']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <label class="col-5 col-md-2">Cantidad
+      <input class="form-control" data-field="quantity" type="number" inputmode="decimal" min="0.0001" step="0.0001" max="9999999999.9999" placeholder="150">
+    </label>
+    <label class="col-7 col-md-3">Unidad
+      <select class="form-select" data-field="unit_measure_id">
+        <option value="">Selecciona</option>
+        <?php foreach ($catalog['units'] as $unit): ?>
+          <option value="<?= (int)$unit['id'] ?>"><?= Helpers::e($unit['name'] . ($unit['abbreviation'] ? ' ('.$unit['abbreviation'].')' : '')) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </label>
+    <div class="col-12 col-md-2"><button type="button" class="btn btn-outline-danger w-100 js-remove-ingredient">Quitar</button></div>
   </div>
 </template>
 <script>
+  let ingredientIndex = 0;
+  const normalizeSupply = value => value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+  function setupSupplySearch(supply, legacy) {
+    const search = supply.parentElement.querySelector('input');
+    const list = supply.parentElement.querySelector('[role=listbox]');
+    list.id = 'supply-options-' + ingredientIndex;
+    search.setAttribute('aria-controls', list.id);
+    search.value = supply.value ? supply.selectedOptions[0].text : '';
+    if (legacy) search.placeholder = 'Conservar original o buscar…';
+    const options = Array.from(supply.options).slice(legacy ? 0 : 1);
+    let active = -1;
+    function close() {
+      list.hidden = true;
+      search.setAttribute('aria-expanded', 'false');
+      search.removeAttribute('aria-activedescendant');
+    }
+    function choose(option) {
+      search.value = option.value ? option.text : '';
+      search.setCustomValidity('');
+      if (!option.value || supply.value !== option.value) {
+        supply.value = option.value;
+        supply.dispatchEvent(new Event('change'));
+      }
+      close();
+    }
+    function show() {
+      const query = supply.value ? '' : normalizeSupply(search.value);
+      list.replaceChildren();
+      active = -1;
+      search.removeAttribute('aria-activedescendant');
+      for (const option of options) {
+        if (!normalizeSupply(option.text).includes(query)) continue;
+        const item = document.createElement('div');
+        item.id = list.id + '-' + option.index;
+        item.className = 'list-group-item list-group-item-action';
+        item.style.cursor = 'pointer';
+        item.setAttribute('role', 'option');
+        item.textContent = option.text;
+        item.addEventListener('mousedown', event => event.preventDefault());
+        item.addEventListener('click', () => choose(option));
+        list.append(item);
+      }
+      if (!list.children.length) list.textContent = 'Sin coincidencias';
+      list.hidden = false;
+      search.setAttribute('aria-expanded', 'true');
+    }
+    search.addEventListener('focus', () => { search.select(); show(); });
+    search.addEventListener('click', show);
+    search.addEventListener('blur', close);
+    search.addEventListener('input', () => {
+      if (supply.value) {
+        supply.value = '';
+        supply.dispatchEvent(new Event('change'));
+      }
+      search.setCustomValidity(search.value ? 'Selecciona un insumo de la lista.' : '');
+      show();
+    });
+    search.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && !list.hidden) {
+        event.stopPropagation();
+        event.preventDefault();
+        close();
+      }
+      if (event.key === 'Enter' && !list.hidden) {
+        event.preventDefault();
+        if (active < 0 && supply.value) close();
+        else list.children[active < 0 ? 0 : active]?.click();
+      }
+      if (!['ArrowDown', 'ArrowUp'].includes(event.key)) return;
+      event.preventDefault();
+      if (list.hidden) show();
+      const items = list.children;
+      if (!items.length) return;
+      items[active]?.classList.remove('active');
+      active = event.key === 'ArrowDown' ? (active + 1) % items.length : (active <= 0 ? items.length : active) - 1;
+      items[active].classList.add('active');
+      search.setAttribute('aria-activedescendant', items[active].id);
+      items[active].scrollIntoView({block:'nearest'});
+    });
+    return search;
+  }
+  function appendIngredient(list, item = {}) {
+    const row = document.getElementById('new-ingredient-row').content.firstElementChild.cloneNode(true);
+    const prefix = 'ingredients[' + ingredientIndex++ + ']';
+    const fields = row.querySelectorAll('[data-field]');
+    const [supply, quantity, unit] = fields;
+    fields.forEach(field => {
+      field.name = prefix + '[' + field.dataset.field + ']';
+      field.value = item[field.dataset.field] ?? '';
+    });
+    if (quantity.value) quantity.value = String(Number(quantity.value));
+    const legacy = item.ingredient && !item.supply_id;
+    if (legacy) {
+      const original = document.createElement('input');
+      original.type = 'hidden';
+      original.name = prefix + '[legacy]';
+      original.value = item.ingredient;
+      row.append(original);
+      supply.options[0].textContent = 'Conservar texto original';
+    }
+    if (legacy || (item.supply_id && (!supply.value || !unit.value))) {
+      const note = row.firstElementChild;
+      note.hidden = false;
+      note.textContent = (legacy ? 'Texto original: ' : 'Insumo o unidad inactivos. Revisa: ') + item.ingredient;
+    }
+    const search = setupSupplySearch(supply, legacy);
+    function validateRow() {
+      const required = !legacy || !!(supply.value || quantity.value || unit.value);
+      search.required = quantity.required = unit.required = required;
+    }
+    supply.addEventListener('change', () => {
+      unit.value = supply.selectedOptions[0]?.dataset.unit || '';
+      if (legacy && !supply.value && !search.value) quantity.value = '';
+      validateRow();
+    });
+    row.addEventListener('input', validateRow);
+    validateRow();
+    list.appendChild(row);
+    return search;
+  }
+  document.addEventListener('show.bs.modal', event => {
+    const list = event.target.querySelector('[data-ingredients]');
+    if (!list || list.children.length) return;
+    JSON.parse(list.dataset.ingredients).forEach(item => appendIngredient(list, item));
+  });
   document.addEventListener('click', function (event) {
     const add = event.target.closest('.js-add-ingredient');
     if (add) {
       const list = document.getElementById(add.dataset.target);
-      const row = document.getElementById('new-ingredient-row').content.firstElementChild.cloneNode(true);
-      list.appendChild(row);
-      row.querySelector('input').focus();
+      appendIngredient(list).focus();
       return;
     }
 
     const remove = event.target.closest('.js-remove-ingredient');
     if (remove) {
       const row = remove.closest('[data-ingredient-row]');
-      const nextField = (row.nextElementSibling || row.previousElementSibling)?.querySelector('input');
+      const nextField = (row.nextElementSibling || row.previousElementSibling)?.querySelector('[role=combobox]');
       const addButton = row.closest('form').querySelector('.js-add-ingredient');
       row.remove();
       (nextField || addButton).focus();
