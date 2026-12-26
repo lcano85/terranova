@@ -129,7 +129,7 @@ require __DIR__ . '/recipe_form.php';
 <template id="new-ingredient-row">
   <div class="row g-2 align-items-end border-bottom pb-2" data-ingredient-row>
     <div class="col-12 small text-muted" hidden></div>
-    <div class="col-12 col-md-5 position-relative">
+    <div class="col-12 col-lg-3 position-relative">
       <label class="d-block">Ingrediente
         <input class="form-control" type="search" placeholder="Buscar insumo…" autocomplete="off"
                role="combobox" aria-expanded="false" aria-autocomplete="list">
@@ -143,10 +143,10 @@ require __DIR__ . '/recipe_form.php';
         <?php endforeach; ?>
       </select>
     </div>
-    <label class="col-5 col-md-2">Cantidad
+    <label class="col-5 col-lg-2">Cantidad
       <input class="form-control" data-field="quantity" type="number" inputmode="decimal" min="0.0001" step="0.0001" max="9999999999.9999" placeholder="150">
     </label>
-    <label class="col-7 col-md-3">Unidad
+    <label class="col-7 col-lg-2">Unidad
       <select class="form-select" data-field="unit_measure_id">
         <option value="">Selecciona</option>
         <?php foreach ($catalog['units'] as $unit): ?>
@@ -154,7 +154,10 @@ require __DIR__ . '/recipe_form.php';
         <?php endforeach; ?>
       </select>
     </label>
-    <div class="col-12 col-md-2"><button type="button" class="btn btn-outline-danger w-100 js-remove-ingredient">Quitar</button></div>
+    <label class="col-8 col-lg-3">Uso (opcional)
+      <input class="form-control" type="text" data-field="usage_note" maxlength="255" placeholder="Ej. Para freír las papas">
+    </label>
+    <div class="col-4 col-lg-2"><button type="button" class="btn btn-outline-danger w-100 js-remove-ingredient">Quitar</button></div>
   </div>
 </template>
 <script>

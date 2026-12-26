@@ -1,5 +1,5 @@
 <div class="modal fade" id="<?= Helpers::e($modalId) ?>" tabindex="-1" aria-labelledby="<?= Helpers::e($modalId) ?>Title">
-  <div class="modal-dialog modal-lg modal-dialog-scrollable">
+  <div class="modal-dialog modal-xl modal-dialog-scrollable">
     <form class="modal-content" method="POST">
       <input type="hidden" name="_csrf" value="<?= Helpers::e(Csrf::token()) ?>">
       <input type="hidden" name="action" value="<?= $editing ? 'update' : 'create' ?>">

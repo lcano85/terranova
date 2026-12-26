@@ -41,7 +41,7 @@ class Recipe
 
     $columns = $pdo->query("SHOW COLUMNS FROM recipe_ingredients")->fetchAll(PDO::FETCH_COLUMN);
     $changes = [];
-    foreach (['supply_id'=>'INT', 'quantity'=>'DECIMAL(14,4)', 'unit_measure_id'=>'INT'] as $field=>$type) {
+    foreach (['supply_id'=>'INT', 'quantity'=>'DECIMAL(14,4)', 'unit_measure_id'=>'INT', 'usage_note'=>'VARCHAR(255)'] as $field=>$type) {
       if (!in_array($field, $columns, true)) $changes[] = "ADD COLUMN $field $type NULL";
     }
     if ($changes) $pdo->exec('ALTER TABLE recipe_ingredients ' . implode(', ', $changes));
@@ -87,7 +87,13 @@ class Recipe
   {
     $clean = [];
     foreach ($ingredients as $ingredient) {
+      $note = null;
       if (is_array($ingredient)) {
+        $note = trim((string)($ingredient['usage_note'] ?? ''));
+        if (mb_strlen($note) > 255) {
+          throw new RuntimeException('El uso del ingrediente admite hasta 255 caracteres.');
+        }
+        if ($note === '') $note = null;
         $s = $ingredient['supply_id'] ?? '';
         $u = $ingredient['unit_measure_id'] ?? '';
         $q = str_replace(',', '.', trim((string)($ingredient['quantity'] ?? '')));
@@ -106,7 +112,7 @@ class Recipe
             throw new RuntimeException('Ingresa una cantidad positiva con hasta cuatro decimales.');
           }
           $unit = $units[$u]['abbreviation'] ?: $units[$u]['name'];
-          $clean[] = [$supplies[$s]['name']." · $q $unit", $s, $q, $u];
+          $clean[] = [$supplies[$s]['name']." · $q $unit", $s, $q, $u, $note];
           continue;
         }
       }
@@ -115,7 +121,7 @@ class Recipe
       }
       $value = preg_replace('/\s+/u', ' ', trim((string)$ingredient)) ?? trim((string)$ingredient);
       if ($value !== '') {
-        $clean[] = [$value, null, null, null];
+        $clean[] = [$value, null, null, null, $note];
       }
     }
 
@@ -154,8 +160,8 @@ class Recipe
       $recipeId = (int)$pdo->lastInsertId();
 
       $ingredientSt = $pdo->prepare("
-        INSERT INTO recipe_ingredients (recipe_id, sort_order, ingredient, supply_id, quantity, unit_measure_id)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO recipe_ingredients (recipe_id, sort_order, ingredient, supply_id, quantity, unit_measure_id, usage_note)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       ");
 
       foreach ($ingredients as $index => $ingredient) {
@@ -237,7 +243,7 @@ class Recipe
     }
 
     $recipe['ingredientRows'] = self::ingredientsFor($id);
-    $recipe['ingredients'] = array_column($recipe['ingredientRows'], 'ingredient');
+    $recipe['ingredients'] = self::ingredientLabels($recipe['ingredientRows']);
     return $recipe;
   }
 
@@ -283,8 +289,8 @@ class Recipe
       $delete->execute([$id]);
 
       $ingredientSt = $pdo->prepare("
-        INSERT INTO recipe_ingredients (recipe_id, sort_order, ingredient, supply_id, quantity, unit_measure_id)
-        VALUES (?, ?, ?, ?, ?, ?)
+        INSERT INTO recipe_ingredients (recipe_id, sort_order, ingredient, supply_id, quantity, unit_measure_id, usage_note)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       ");
       foreach ($ingredients as $index => $ingredient) {
         $ingredientSt->execute([$id, $index + 1, ...$ingredient]);
@@ -325,17 +331,23 @@ class Recipe
   {
     foreach ($recipes as &$recipe) {
       $recipe['ingredientRows'] = self::ingredientsFor((int)$recipe['id']);
-      $recipe['ingredients'] = array_column($recipe['ingredientRows'], 'ingredient');
+      $recipe['ingredients'] = self::ingredientLabels($recipe['ingredientRows']);
     }
     unset($recipe);
 
     return $recipes;
   }
 
+  private static function ingredientLabels(array $rows): array
+  {
+    return array_map(static fn($row) => $row['ingredient'] .
+      ($row['usage_note'] === null ? '' : ' — ' . $row['usage_note']), $rows);
+  }
+
   private static function ingredientsFor(int $recipeId): array
   {
     $st = Database::conn()->prepare("
-      SELECT ingredient, supply_id, quantity, unit_measure_id
+      SELECT ingredient, supply_id, quantity, unit_measure_id, usage_note
       FROM recipe_ingredients
       WHERE recipe_id=?
       ORDER BY sort_order ASC, id ASC
