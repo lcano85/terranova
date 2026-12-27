@@ -193,7 +193,7 @@ class Recipe
     return self::withIngredients($st->fetchAll());
   }
 
-  public static function allForAdmin(?string $areaType = null, ?string $status = null): array
+  public static function allForAdmin(?string $areaType = null, ?string $status = null, string $titleSearch = ''): array
   {
     self::ensureSchema();
     $where = [];
@@ -207,6 +207,11 @@ class Recipe
     if (in_array($status, ['pending', 'approved'], true)) {
       $where[] = 'r.status=?';
       $params[] = $status;
+    }
+
+    if ($titleSearch !== '') {
+      $where[] = 'LOCATE(?, r.title) > 0';
+      $params[] = $titleSearch;
     }
 
     $sql = "

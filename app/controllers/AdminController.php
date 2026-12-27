@@ -2117,9 +2117,10 @@ class AdminController extends Controller
 
     $areaType = is_string($_GET['area_type'] ?? null) ? $_GET['area_type'] : '';
     $status = is_string($_GET['status'] ?? null) ? $_GET['status'] : '';
-    $recipes = Recipe::allForAdmin($areaType, $status);
+    $titleSearch = is_string($_GET['title'] ?? null) ? trim($_GET['title']) : '';
+    $recipes = Recipe::allForAdmin($areaType, $status, $titleSearch);
     $catalog = Recipe::catalog();
-    $this->view('admin/recipes', compact('msg', 'recipes', 'areaType', 'status', 'catalog'));
+    $this->view('admin/recipes', compact('msg', 'recipes', 'areaType', 'status', 'catalog', 'titleSearch'));
   }
 
   public function sales(): void

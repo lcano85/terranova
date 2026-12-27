@@ -24,15 +24,20 @@ $recipesPaginationMeta = $recipesPagination['meta'];
     <div class="card shadow-sm mb-4">
       <div class="card-body">
         <form method="GET" class="row g-2 align-items-end">
-          <div class="col-md-4">
-            <label class="form-label">Area</label>
+          <div class="col-md-6 col-xl-4">
+            <label class="form-label" for="recipe-title-search">Título del producto</label>
+            <input class="form-control" type="search" id="recipe-title-search" name="title"
+                   value="<?= Helpers::e($titleSearch) ?>" placeholder="Buscar por título…" maxlength="180">
+          </div>
+          <div class="col-md-6 col-xl-2">
+            <label class="form-label">Área</label>
             <select class="form-select" name="area_type">
               <option value="" <?= $areaType === '' ? 'selected' : '' ?>>Todas</option>
               <option value="cocina" <?= $areaType === 'cocina' ? 'selected' : '' ?>>Cocina</option>
               <option value="barra" <?= $areaType === 'barra' ? 'selected' : '' ?>>Barra</option>
             </select>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-6 col-xl-3">
             <label class="form-label">Estado</label>
             <select class="form-select" name="status">
               <option value="" <?= $status === '' ? 'selected' : '' ?>>Todos</option>
@@ -40,7 +45,7 @@ $recipesPaginationMeta = $recipesPagination['meta'];
               <option value="approved" <?= $status === 'approved' ? 'selected' : '' ?>>Aprobada</option>
             </select>
           </div>
-          <div class="col-md-4">
+          <div class="col-md-6 col-xl-3">
             <button class="btn btn-outline-primary">Filtrar</button>
             <a class="btn btn-outline-secondary" href="/admin/recipes">Limpiar</a>
           </div>
@@ -51,7 +56,7 @@ $recipesPaginationMeta = $recipesPagination['meta'];
     <div class="card shadow-sm">
       <div class="card-body">
         <?php if (empty($recipes)): ?>
-          <div class="text-muted">No hay recetas registradas.</div>
+          <div class="text-muted">No se encontraron recetas con los filtros seleccionados.</div>
         <?php endif; ?>
 
         <div class="row g-3">
