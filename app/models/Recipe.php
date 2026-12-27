@@ -45,14 +45,65 @@ class Recipe
       if (!in_array($field, $columns, true)) $changes[] = "ADD COLUMN $field $type NULL";
     }
     if ($changes) $pdo->exec('ALTER TABLE recipe_ingredients ' . implode(', ', $changes));
+    $pdo->exec("CREATE TABLE IF NOT EXISTS recipe_cost_settings (
+      recipe_id INT PRIMARY KEY,
+      portions INT NOT NULL,
+      extra DECIMAL(12,2) NOT NULL,
+      sale DECIMAL(12,2) NULL,
+      manual_costs TEXT NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4");
     self::$schemaEnsured = true;
+  }
+
+  // Editing a recipe recreates its rows. Match unchanged ingredients, including duplicates.
+  public static function costKeys(array $rows): array
+  {
+    $seen = [];
+    $keys = [];
+    foreach ($rows as $row) {
+      $identity = [$row['supply_id'] ?? $row['ingredient'], $row['quantity'], $row['unit_measure_id'], $row['usage_note']];
+      $key = hash('sha256', json_encode($identity, JSON_THROW_ON_ERROR));
+      $seen[$key] = ($seen[$key] ?? 0) + 1;
+      $keys[] = $key . '_' . $seen[$key];
+    }
+    return $keys;
+  }
+
+  public static function saveCost(int $id, array $data): void
+  {
+    $recipe = self::find($id);
+    if (!$recipe) throw new RuntimeException('La receta ya no existe.');
+    $portions = filter_var($data['portions'] ?? '', FILTER_VALIDATE_INT, [
+      'options' => ['min_range'=>1, 'max_range'=>2147483647]
+    ]);
+    if (!$portions) throw new RuntimeException('Revisa la cantidad de porciones.');
+    $money = static function ($value, int $digits = 2) {
+      if ($value === '') return null;
+      if (!is_scalar($value) || !preg_match('/^\d{1,10}(?:\.\d{1,' . $digits . '})?$/D', (string)$value)) {
+        throw new RuntimeException('Revisa los importes del costeo.');
+      }
+      return (string)$value;
+    };
+    $sale = $money($data['sale'] ?? '');
+    if ($sale !== null && (float)$sale <= 0) throw new RuntimeException('El precio de venta debe ser positivo.');
+    $extra = $money($data['extra'] ?? '') ?? '0';
+    $keys = self::costKeys($recipe['ingredientRows']);
+    $manual = [];
+    foreach (($data['manual'] ?? []) as $key => $value) {
+      if (!in_array($key, $keys, true)) throw new RuntimeException('Cambió la receta. Vuelve a revisar los ingredientes.');
+      if ($value !== '') $manual[$key] = $money($value, 4);
+    }
+    $st = Database::conn()->prepare("INSERT INTO recipe_cost_settings (recipe_id, portions, extra, sale, manual_costs)
+      VALUES (?,?,?,?,?) ON DUPLICATE KEY UPDATE portions=VALUES(portions), extra=VALUES(extra),
+      sale=VALUES(sale), manual_costs=VALUES(manual_costs)");
+    $st->execute([$id, $portions, $extra, $sale, json_encode($manual, JSON_THROW_ON_ERROR)]);
   }
 
   public static function catalog(): array
   {
     Supply::ensureSchema();
     return [
-      'supplies' => Database::conn()->query("SELECT id,name,unit_measure_id FROM supplies WHERE is_active=1 ORDER BY name")->fetchAll(PDO::FETCH_ASSOC),
+      'supplies' => Database::conn()->query("SELECT id,name,COALESCE(cost_unit_id,unit_measure_id) AS unit_measure_id FROM supplies WHERE is_active=1 ORDER BY name")->fetchAll(PDO::FETCH_ASSOC),
       'units' => UnitMeasure::active()
     ];
   }
@@ -60,8 +111,9 @@ class Recipe
   public static function costReferences(): array
   {
     $rows = Database::conn()->query("
-      SELECT s.id, s.price, s.reference_quantity, COALESCE(NULLIF(u.abbreviation,''),u.name) AS unit
-      FROM supplies s LEFT JOIN unit_measures u ON u.id=s.unit_measure_id
+      SELECT s.id, s.price, COALESCE(s.cost_quantity,s.reference_quantity) AS reference_quantity,
+             COALESCE(NULLIF(u.abbreviation,''),u.name) AS unit
+      FROM supplies s LEFT JOIN unit_measures u ON u.id=COALESCE(s.cost_unit_id,s.unit_measure_id)
     ")->fetchAll(PDO::FETCH_ASSOC);
     return array_column($rows, null, 'id');
   }
@@ -70,7 +122,7 @@ class Recipe
   {
     if (!$row['supply_id']) return [null, 'Vincula el ingrediente a un insumo'];
     if (!$reference || $reference['price'] <= 0) return [null, 'Falta el precio del insumo'];
-    if ($reference['reference_quantity'] <= 0 || !$reference['unit']) return [null, 'Falta la cantidad o unidad de compra'];
+    if ($reference['reference_quantity'] <= 0 || !$reference['unit']) return [null, 'Falta la cantidad o unidad de costeo'];
     if (!$unit || $row['quantity'] <= 0) return [null, 'Revisa la cantidad y unidad de la receta'];
     $qty = UnitMeasure::convertQuantity((float)$row['quantity'], $unit['abbreviation'] ?: $unit['name'], $reference['unit']);
     if ($qty === null) return [null, 'Unidades incompatibles'];
@@ -237,9 +289,10 @@ class Recipe
     }
 
     $sql = "
-      SELECT r.*, u.first_name, u.last_name
+      SELECT r.*, u.first_name, u.last_name, c.portions, c.extra, c.sale, c.manual_costs
       FROM recipes r
       JOIN users u ON u.id = r.user_id
+      LEFT JOIN recipe_cost_settings c ON c.recipe_id=r.id
     ";
 
     if (!empty($where)) {
@@ -342,6 +395,7 @@ class Recipe
       $deleteIngredients = $pdo->prepare("DELETE FROM recipe_ingredients WHERE recipe_id=?");
       $deleteIngredients->execute([$id]);
 
+      $pdo->prepare("DELETE FROM recipe_cost_settings WHERE recipe_id=?")->execute([$id]);
       $deleteRecipe = $pdo->prepare("DELETE FROM recipes WHERE id=?");
       $deleteRecipe->execute([$id]);
 

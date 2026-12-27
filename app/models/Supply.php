@@ -74,6 +74,12 @@ class Supply
       $pdo->exec("ALTER TABLE supplies ADD KEY idx_supplies_unit_measure (unit_measure_id)");
     }
 
+    $columns = $pdo->query("SHOW COLUMNS FROM supplies")->fetchAll(PDO::FETCH_COLUMN);
+    $changes = [];
+    if (!in_array('cost_quantity', $columns, true)) $changes[] = 'ADD COLUMN cost_quantity DECIMAL(14,4) NULL';
+    if (!in_array('cost_unit_id', $columns, true)) $changes[] = 'ADD COLUMN cost_unit_id INT NULL';
+    if ($changes) $pdo->exec('ALTER TABLE supplies ' . implode(', ', $changes));
+
     $hasUniqueNameIndex = $pdo->query("
       SHOW INDEX FROM supplies WHERE Key_name = 'uq_supplies_normalized_name'
     ")->fetch();
@@ -129,6 +135,8 @@ class Supply
         s.price,
         s.reference_quantity,
         s.unit_measure_id,
+        s.cost_quantity,
+        s.cost_unit_id,
         um.name AS unit_measure_name,
         um.abbreviation AS unit_measure_abbreviation,
         s.is_active,
@@ -141,7 +149,7 @@ class Supply
       LEFT JOIN purchase_areas pa ON pa.id = spa.purchase_area_id
       LEFT JOIN unit_measures um ON um.id = s.unit_measure_id
       {$where}
-      GROUP BY s.id, s.purchase_area_id, s.name, s.normalized_name, s.price, s.reference_quantity, s.unit_measure_id, um.name, um.abbreviation, s.is_active, s.created_at, s.updated_at
+      GROUP BY s.id, s.purchase_area_id, s.name, s.normalized_name, s.price, s.reference_quantity, s.unit_measure_id, s.cost_quantity, s.cost_unit_id, um.name, um.abbreviation, s.is_active, s.created_at, s.updated_at
       ORDER BY s.name ASC
       LIMIT {$perPage} OFFSET {$offset}
     ";
@@ -173,8 +181,8 @@ class Supply
 
     try {
       $st = $pdo->prepare("
-        INSERT INTO supplies (purchase_area_id, name, normalized_name, price, reference_quantity, unit_measure_id, is_active)
-        VALUES (?,?,?,?,?,?,?)
+        INSERT INTO supplies (purchase_area_id, name, normalized_name, price, reference_quantity, unit_measure_id, cost_quantity, cost_unit_id, is_active)
+        VALUES (?,?,?,?,?,?,?,?,?)
       ");
       $st->execute([
         $payload['primary_purchase_area_id'],
@@ -183,6 +191,8 @@ class Supply
         $payload['price'],
         $payload['reference_quantity'],
         $payload['unit_measure_id'],
+        $payload['cost_quantity'],
+        $payload['cost_unit_id'],
         $payload['is_active'],
       ]);
 
@@ -211,7 +221,7 @@ class Supply
     try {
       $st = $pdo->prepare("
         UPDATE supplies
-        SET purchase_area_id=?, name=?, normalized_name=?, price=?, reference_quantity=?, unit_measure_id=?, is_active=?, updated_at=NOW()
+        SET purchase_area_id=?, name=?, normalized_name=?, price=?, reference_quantity=?, unit_measure_id=?, cost_quantity=?, cost_unit_id=?, is_active=?, updated_at=NOW()
         WHERE id=?
       ");
       $st->execute([
@@ -221,6 +231,8 @@ class Supply
         $payload['price'],
         $payload['reference_quantity'],
         $payload['unit_measure_id'],
+        $payload['cost_quantity'],
+        $payload['cost_unit_id'],
         $payload['is_active'],
         $id,
       ]);
@@ -308,6 +320,17 @@ class Supply
       throw new RuntimeException('Ingresa el precio o deja vacia la cantidad de referencia.');
     }
 
+    $costQuantity = str_replace(',', '.', trim((string)($data['cost_quantity'] ?? '')));
+    $costUnit = $data['cost_unit_id'] ?? '';
+    if ($costQuantity !== '' || $costUnit !== '') {
+      if (!preg_match('/^\d{1,10}(?:\.\d{1,4})?$/D', $costQuantity) || (float)$costQuantity <= 0) {
+        throw new RuntimeException('Ingresa una cantidad de costeo positiva con hasta cuatro decimales.');
+      }
+      if (!filter_var($costUnit, FILTER_VALIDATE_INT) || empty(UnitMeasure::find((int)$costUnit)['is_active'])) {
+        throw new RuntimeException('Selecciona una unidad de precio de costeo activa.');
+      }
+    }
+
     foreach ($purchaseAreaIds as $purchaseAreaId) {
       if (!PurchaseArea::find($purchaseAreaId)) {
         throw new RuntimeException('Debes seleccionar areas de compra validas.');
@@ -321,6 +344,8 @@ class Supply
       'price' => $price,
       'reference_quantity' => $referenceQuantity,
       'unit_measure_id' => $unitMeasureId,
+      'cost_quantity' => $costQuantity === '' ? null : $costQuantity,
+      'cost_unit_id' => $costUnit === '' ? null : (int)$costUnit,
       'is_active' => (int)($data['is_active'] ?? 1) === 1 ? 1 : 0,
     ];
   }
