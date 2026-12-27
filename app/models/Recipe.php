@@ -57,6 +57,28 @@ class Recipe
     ];
   }
 
+  public static function costReferences(): array
+  {
+    $rows = Database::conn()->query("
+      SELECT s.id, s.price, s.reference_quantity, COALESCE(NULLIF(u.abbreviation,''),u.name) AS unit
+      FROM supplies s LEFT JOIN unit_measures u ON u.id=s.unit_measure_id
+    ")->fetchAll(PDO::FETCH_ASSOC);
+    return array_column($rows, null, 'id');
+  }
+
+  public static function ingredientCost(array $row, ?array $reference, ?array $unit): array
+  {
+    if (!$row['supply_id']) return [null, 'Vincula el ingrediente a un insumo'];
+    if (!$reference || $reference['price'] <= 0) return [null, 'Falta el precio del insumo'];
+    if ($reference['reference_quantity'] <= 0 || !$reference['unit']) return [null, 'Falta la cantidad o unidad de compra'];
+    if (!$unit || $row['quantity'] <= 0) return [null, 'Revisa la cantidad y unidad de la receta'];
+    $qty = UnitMeasure::convertQuantity((float)$row['quantity'], $unit['abbreviation'] ?: $unit['name'], $reference['unit']);
+    if ($qty === null) return [null, 'Unidades incompatibles'];
+    $price = (float)$reference['price'];
+    $base = (float)$reference['reference_quantity'];
+    return [$qty * $price / $base, sprintf('S/ %.2f por %s %s', $price, $base, $reference['unit'])];
+  }
+
   public static function areaTypeFromName(?string $areaName): ?string
   {
     $name = trim((string)$areaName);

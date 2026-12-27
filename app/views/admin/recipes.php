@@ -93,6 +93,7 @@ $recipesPaginationMeta = $recipesPagination['meta'];
                 <div class="d-flex flex-wrap gap-2">
                   <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#<?= Helpers::e($modalId) ?>">Editar</button>
                   <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#<?= Helpers::e($copyModalId) ?>">Copiar y editar</button>
+                  <button type="button" class="btn btn-sm btn-outline-success" data-bs-toggle="modal" data-bs-target="#costRecipe<?= (int)$recipe['id'] ?>">Costeo</button>
                   <form method="POST" onsubmit="return confirm('Eliminar esta receta?');">
                     <input type="hidden" name="_csrf" value="<?= Helpers::e(Csrf::token()) ?>">
                     <input type="hidden" name="action" value="delete">
@@ -104,6 +105,7 @@ $recipesPaginationMeta = $recipesPagination['meta'];
             </div>
 
             <?php
+            require __DIR__ . '/partials/recipe_cost.php';
             $editing = true;
             $copying = false;
             require __DIR__ . '/recipe_form.php';
@@ -167,6 +169,31 @@ require __DIR__ . '/recipe_form.php';
 </template>
 <script>
   let ingredientIndex = 0;
+  document.querySelectorAll('[data-recipe-cost]').forEach(modal => {
+    const money = n => 'S/ ' + n.toFixed(2);
+    const lines = [...modal.querySelectorAll('[data-cost-line]')];
+    function calculate() {
+      const read = field => field.value && field.validity.valid ? Number(field.value) : null;
+      const costs = lines.map(line => line.dataset.costLine === '' ? read(line) : Number(line.dataset.costLine));
+      const portions = read(modal.querySelector('[name=portions]'));
+      const extra = modal.querySelector('[name=extra]');
+      const extras = extra.value || extra.validity.badInput ? read(extra) : 0;
+      const sale = read(modal.querySelector('[name=sale]'));
+      const complete = costs.length && !costs.includes(null) && extras !== null;
+      const total = complete ? costs.reduce((sum, n) => sum + n, extras) : null;
+      const cost = complete && portions ? total / portions : null;
+      const profit = sale && cost !== null ? sale - cost : null;
+      modal.querySelector('[data-total]').textContent = complete ? money(total) : 'Pendiente';
+      modal.querySelector('[data-portion]').textContent = cost === null ? '—' : money(cost);
+      modal.querySelector('[data-profit]').textContent = profit === null ? '—' : money(profit);
+      const margin = modal.querySelector('[data-margin]');
+      margin.textContent = profit === null ? '—' : (profit / sale * 100).toFixed(2) + ' %';
+      margin.classList.toggle('text-danger', profit < 0);
+      margin.classList.toggle('text-success', profit > 0);
+    }
+    modal.addEventListener('input', calculate);
+    modal.addEventListener('show.bs.modal', calculate);
+  });
   const normalizeSupply = value => value.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
   function setupSupplySearch(supply, legacy) {
     const search = supply.parentElement.querySelector('input');
