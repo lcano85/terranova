@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../core/Database.php';
+require_once __DIR__ . '/Supply.php';
 
 class Recipe
 {
@@ -38,7 +39,44 @@ class Recipe
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4
     ");
 
+    $columns = $pdo->query("SHOW COLUMNS FROM recipe_ingredients")->fetchAll(PDO::FETCH_COLUMN);
+    $changes = [];
+    foreach (['supply_id'=>'INT', 'quantity'=>'DECIMAL(14,4)', 'unit_measure_id'=>'INT', 'usage_note'=>'VARCHAR(255)'] as $field=>$type) {
+      if (!in_array($field, $columns, true)) $changes[] = "ADD COLUMN $field $type NULL";
+    }
+    if ($changes) $pdo->exec('ALTER TABLE recipe_ingredients ' . implode(', ', $changes));
     self::$schemaEnsured = true;
+  }
+
+  public static function catalog(): array
+  {
+    Supply::ensureSchema();
+    return [
+      'supplies' => Database::conn()->query("SELECT id,name,unit_measure_id FROM supplies WHERE is_active=1 ORDER BY name")->fetchAll(PDO::FETCH_ASSOC),
+      'units' => UnitMeasure::active()
+    ];
+  }
+
+  public static function costReferences(): array
+  {
+    $rows = Database::conn()->query("
+      SELECT s.id, s.price, s.reference_quantity, COALESCE(NULLIF(u.abbreviation,''),u.name) AS unit
+      FROM supplies s LEFT JOIN unit_measures u ON u.id=s.unit_measure_id
+    ")->fetchAll(PDO::FETCH_ASSOC);
+    return array_column($rows, null, 'id');
+  }
+
+  public static function ingredientCost(array $row, ?array $reference, ?array $unit): array
+  {
+    if (!$row['supply_id']) return [null, 'Vincula el ingrediente a un insumo'];
+    if (!$reference || $reference['price'] <= 0) return [null, 'Falta el precio del insumo'];
+    if ($reference['reference_quantity'] <= 0 || !$reference['unit']) return [null, 'Falta la cantidad o unidad de compra'];
+    if (!$unit || $row['quantity'] <= 0) return [null, 'Revisa la cantidad y unidad de la receta'];
+    $qty = UnitMeasure::convertQuantity((float)$row['quantity'], $unit['abbreviation'] ?: $unit['name'], $reference['unit']);
+    if ($qty === null) return [null, 'Unidades incompatibles'];
+    $price = (float)$reference['price'];
+    $base = (float)$reference['reference_quantity'];
+    return [$qty * $price / $base, sprintf('S/ %.2f por %s %s', $price, $base, $reference['unit'])];
   }
 
   public static function areaTypeFromName(?string $areaName): ?string
@@ -71,12 +109,41 @@ class Recipe
   {
     $clean = [];
     foreach ($ingredients as $ingredient) {
+      $note = null;
+      if (is_array($ingredient)) {
+        $note = trim((string)($ingredient['usage_note'] ?? ''));
+        if (mb_strlen($note) > 255) {
+          throw new RuntimeException('El uso del ingrediente admite hasta 255 caracteres.');
+        }
+        if ($note === '') $note = null;
+        $s = $ingredient['supply_id'] ?? '';
+        $u = $ingredient['unit_measure_id'] ?? '';
+        $q = str_replace(',', '.', trim((string)($ingredient['quantity'] ?? '')));
+        if ($s === '' && $u === '' && $q === '') {
+          $ingredient = $ingredient['legacy'] ?? '';
+        } else {
+          if (!isset($supplies)) {
+            $catalog = self::catalog();
+            $supplies = array_column($catalog['supplies'], null, 'id');
+            $units = array_column($catalog['units'], null, 'id');
+          }
+          if (!is_scalar($s) || !is_scalar($u) || !isset($supplies[$s], $units[$u])) {
+            throw new RuntimeException('Selecciona un insumo y una unidad activos para cada ingrediente.');
+          }
+          if (!preg_match('/^\d{1,10}(?:\.\d{1,4})?$/D', $q) || (float)$q <= 0) {
+            throw new RuntimeException('Ingresa una cantidad positiva con hasta cuatro decimales.');
+          }
+          $unit = $units[$u]['abbreviation'] ?: $units[$u]['name'];
+          $clean[] = [$supplies[$s]['name']." · $q $unit", $s, $q, $u, $note];
+          continue;
+        }
+      }
       if (!is_string($ingredient)) {
         continue;
       }
       $value = preg_replace('/\s+/u', ' ', trim((string)$ingredient)) ?? trim((string)$ingredient);
       if ($value !== '') {
-        $clean[] = $value;
+        $clean[] = [$value, null, null, null, $note];
       }
     }
 
@@ -115,12 +182,12 @@ class Recipe
       $recipeId = (int)$pdo->lastInsertId();
 
       $ingredientSt = $pdo->prepare("
-        INSERT INTO recipe_ingredients (recipe_id, ingredient, sort_order)
-        VALUES (?, ?, ?)
+        INSERT INTO recipe_ingredients (recipe_id, sort_order, ingredient, supply_id, quantity, unit_measure_id, usage_note)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       ");
 
       foreach ($ingredients as $index => $ingredient) {
-        $ingredientSt->execute([$recipeId, $ingredient, $index + 1]);
+        $ingredientSt->execute([$recipeId, $index + 1, ...$ingredient]);
       }
 
       $pdo->commit();
@@ -148,7 +215,7 @@ class Recipe
     return self::withIngredients($st->fetchAll());
   }
 
-  public static function allForAdmin(?string $areaType = null, ?string $status = null): array
+  public static function allForAdmin(?string $areaType = null, ?string $status = null, string $titleSearch = ''): array
   {
     self::ensureSchema();
     $where = [];
@@ -162,6 +229,11 @@ class Recipe
     if (in_array($status, ['pending', 'approved'], true)) {
       $where[] = 'r.status=?';
       $params[] = $status;
+    }
+
+    if ($titleSearch !== '') {
+      $where[] = 'LOCATE(?, r.title) > 0';
+      $params[] = $titleSearch;
     }
 
     $sql = "
@@ -197,7 +269,8 @@ class Recipe
       return null;
     }
 
-    $recipe['ingredients'] = self::ingredientsFor($id);
+    $recipe['ingredientRows'] = self::ingredientsFor($id);
+    $recipe['ingredients'] = self::ingredientLabels($recipe['ingredientRows']);
     return $recipe;
   }
 
@@ -243,11 +316,11 @@ class Recipe
       $delete->execute([$id]);
 
       $ingredientSt = $pdo->prepare("
-        INSERT INTO recipe_ingredients (recipe_id, ingredient, sort_order)
-        VALUES (?, ?, ?)
+        INSERT INTO recipe_ingredients (recipe_id, sort_order, ingredient, supply_id, quantity, unit_measure_id, usage_note)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
       ");
       foreach ($ingredients as $index => $ingredient) {
-        $ingredientSt->execute([$id, $ingredient, $index + 1]);
+        $ingredientSt->execute([$id, $index + 1, ...$ingredient]);
       }
 
       $pdo->commit();
@@ -284,22 +357,29 @@ class Recipe
   private static function withIngredients(array $recipes): array
   {
     foreach ($recipes as &$recipe) {
-      $recipe['ingredients'] = self::ingredientsFor((int)$recipe['id']);
+      $recipe['ingredientRows'] = self::ingredientsFor((int)$recipe['id']);
+      $recipe['ingredients'] = self::ingredientLabels($recipe['ingredientRows']);
     }
     unset($recipe);
 
     return $recipes;
   }
 
+  private static function ingredientLabels(array $rows): array
+  {
+    return array_map(static fn($row) => $row['ingredient'] .
+      ($row['usage_note'] === null ? '' : ' — ' . $row['usage_note']), $rows);
+  }
+
   private static function ingredientsFor(int $recipeId): array
   {
     $st = Database::conn()->prepare("
-      SELECT ingredient
+      SELECT ingredient, supply_id, quantity, unit_measure_id, usage_note
       FROM recipe_ingredients
       WHERE recipe_id=?
       ORDER BY sort_order ASC, id ASC
     ");
     $st->execute([$recipeId]);
-    return array_map(static fn($row) => $row['ingredient'], $st->fetchAll());
+    return $st->fetchAll(PDO::FETCH_ASSOC);
   }
 }
