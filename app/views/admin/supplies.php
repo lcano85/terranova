@@ -178,6 +178,7 @@ require_once __DIR__ . '/../../core/Pagination.php';
                           </div>
                           <div class="col-12 form-text">Ejemplo: S/ 15.00 por 1 kg. En requerimientos también se podrá pedir en gramos y el costo se convertirá automáticamente.</div>
                         </div>
+                        <?php $costSupply = $supply; require __DIR__ . '/partials/supply_cost.php'; ?>
                         <div class="mb-3">
                           <label class="form-label">Estado</label>
                           <select class="form-select" name="is_active">
@@ -264,6 +265,7 @@ require_once __DIR__ . '/../../core/Pagination.php';
                 </div>
                 <div class="col-12 form-text">Ejemplo: precio S/ 15.00, cantidad 1 y unidad kg.</div>
               </div>
+              <?php $costSupply = []; require __DIR__ . '/partials/supply_cost.php'; ?>
               <div class="mb-3">
                 <label class="form-label">Estado</label>
                 <select class="form-select" name="is_active">

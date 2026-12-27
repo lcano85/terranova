@@ -52,7 +52,7 @@ class Recipe
   {
     Supply::ensureSchema();
     return [
-      'supplies' => Database::conn()->query("SELECT id,name,unit_measure_id FROM supplies WHERE is_active=1 ORDER BY name")->fetchAll(PDO::FETCH_ASSOC),
+      'supplies' => Database::conn()->query("SELECT id,name,COALESCE(cost_unit_id,unit_measure_id) AS unit_measure_id FROM supplies WHERE is_active=1 ORDER BY name")->fetchAll(PDO::FETCH_ASSOC),
       'units' => UnitMeasure::active()
     ];
   }
@@ -60,8 +60,9 @@ class Recipe
   public static function costReferences(): array
   {
     $rows = Database::conn()->query("
-      SELECT s.id, s.price, s.reference_quantity, COALESCE(NULLIF(u.abbreviation,''),u.name) AS unit
-      FROM supplies s LEFT JOIN unit_measures u ON u.id=s.unit_measure_id
+      SELECT s.id, s.price, COALESCE(s.cost_quantity,s.reference_quantity) AS reference_quantity,
+             COALESCE(NULLIF(u.abbreviation,''),u.name) AS unit
+      FROM supplies s LEFT JOIN unit_measures u ON u.id=COALESCE(s.cost_unit_id,s.unit_measure_id)
     ")->fetchAll(PDO::FETCH_ASSOC);
     return array_column($rows, null, 'id');
   }
@@ -70,7 +71,7 @@ class Recipe
   {
     if (!$row['supply_id']) return [null, 'Vincula el ingrediente a un insumo'];
     if (!$reference || $reference['price'] <= 0) return [null, 'Falta el precio del insumo'];
-    if ($reference['reference_quantity'] <= 0 || !$reference['unit']) return [null, 'Falta la cantidad o unidad de compra'];
+    if ($reference['reference_quantity'] <= 0 || !$reference['unit']) return [null, 'Falta la cantidad o unidad de costeo'];
     if (!$unit || $row['quantity'] <= 0) return [null, 'Revisa la cantidad y unidad de la receta'];
     $qty = UnitMeasure::convertQuantity((float)$row['quantity'], $unit['abbreviation'] ?: $unit['name'], $reference['unit']);
     if ($qty === null) return [null, 'Unidades incompatibles'];

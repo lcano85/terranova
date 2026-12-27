@@ -9,7 +9,7 @@
       <div class="modal-body">
         <div class="table-responsive">
           <table class="table align-middle">
-            <thead><tr><th>Ingrediente y cantidad</th><th>Compra</th><th class="text-end">Costo (S/)</th></tr></thead>
+            <thead><tr><th>Ingrediente y cantidad</th><th>Base de costeo</th><th class="text-end">Costo (S/)</th></tr></thead>
             <tbody>
             <?php foreach ($recipe['ingredientRows'] as $i => $line):
               [$amount, $detail] = Recipe::ingredientCost($line, $references[$line['supply_id']] ?? null, $costUnits[$line['unit_measure_id']] ?? null);
