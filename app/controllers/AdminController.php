@@ -2079,6 +2079,11 @@ class AdminController extends Controller
       $action = $_POST['action'] ?? '';
 
       try {
+        if ($action === 'save_cost') {
+          Recipe::saveCost((int)($_POST['id'] ?? 0), $_POST);
+          $_SESSION['recipe_message'] = ['type'=>'success', 'text'=>'Costeo guardado.'];
+          Helpers::redirect('/admin/recipes?' . http_build_query($_GET));
+        }
         if ($action === 'create') {
           $area = is_string($_POST['area_type'] ?? null) ? $_POST['area_type'] : '';
           $approved = isset($_POST['approved']);
