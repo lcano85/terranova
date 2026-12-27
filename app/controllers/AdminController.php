@@ -1978,7 +1978,7 @@ class AdminController extends Controller
           $msg = ['type'=>'success','text'=>'Comisiones actualizadas. Todos los precios sugeridos fueron recalculados.'];
         }
         if ($action === 'save_product_prices') {
-          DeliveryPricing::saveProductPrices((int)($_POST['product_id'] ?? 0),(array)($_POST['prices'] ?? []));
+          DeliveryPricing::saveProductPrices((int)($_POST['recipe_id'] ?? 0),(array)($_POST['prices'] ?? []));
           $msg = ['type'=>'success','text'=>'Precios de delivery guardados.'];
         }
       } catch (Throwable $e) {
@@ -1986,11 +1986,10 @@ class AdminController extends Controller
       }
     }
     $search=trim((string)($_GET['q']??''));
-    $categoryId=max(0,(int)($_GET['category_id']??0));
+    $area = is_string($_GET['area'] ?? null) ? $_GET['area'] : '';
     $platforms=DeliveryPricing::platforms();
-    $products=DeliveryPricing::products($search,$categoryId);
-    $categories=ProductCategory::all();
-    $this->view('admin/delivery_pricing',compact('msg','search','categoryId','platforms','products','categories'));
+    $products=DeliveryPricing::products($search,$area);
+    $this->view('admin/delivery_pricing',compact('msg','search','area','platforms','products'));
   }
 
   public function incentives(): void

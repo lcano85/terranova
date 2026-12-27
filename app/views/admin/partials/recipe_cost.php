@@ -46,8 +46,9 @@
             <input class="form-control" type="number" name="extra" min="0" max="9999999999.99" step="0.01" placeholder="0.00" value="<?= Helpers::e((string)($recipe['extra'] ?? '')) ?>">
             <small class="text-muted">Gas, mano de obra o envases de toda la receta.</small>
           </label>
-          <label class="col-sm-5">Venta por porción (S/)
+          <label class="col-sm-5">Precio de carta por porción (S/)
             <input class="form-control" type="number" name="sale" min="0.01" max="9999999999.99" step="0.01" placeholder="Precio de venta" value="<?= Helpers::e((string)($recipe['sale'] ?? '')) ?>">
+            <small class="text-muted">Es el precio de venta en salón y la base para calcular los precios de delivery.</small>
           </label>
         </div>
         <div class="row g-3 bg-light rounded p-2 mt-2 mx-0" aria-live="polite">
