@@ -33,7 +33,7 @@ $workersPaginationMeta = $workersPagination['meta'];
               <th>Área</th>
               <th>Pago diario</th>
               <th>Estado</th>
-              <th style="width:180px;">Acciones</th>
+              <th style="width:340px;">Acciones</th>
             </tr>
           </thead>
           <tbody>
@@ -51,6 +51,11 @@ $workersPaginationMeta = $workersPagination['meta'];
                   </span>
                 </td>
                 <td class="d-flex gap-2">
+                  <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
+                          data-bs-target="#workerDetails" data-id="<?= (int)$w['id'] ?>"
+                          data-name="<?= Helpers::e($w['first_name'].' '.$w['last_name']) ?>">Datos</button>
+                  <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal"
+                          data-bs-target="#contract<?= (int)$w['id'] ?>">Contrato</button>
                   <button class="btn btn-sm btn-outline-secondary"
                           data-bs-toggle="modal"
                           data-bs-target="#modalEdit<?= (int)$w['id'] ?>">Editar</button>
@@ -124,12 +129,18 @@ $workersPaginationMeta = $workersPagination['meta'];
                             </select>
                           </div>
 
-                          <div class="col-md-12">
+                          <div class="col-md-6">
                             <label class="form-label">Pago diario (S/)</label>
                             <input type="number" step="0.01" min="0" class="form-control" name="daily_rate"
                                    value="<?= isset($w['daily_rate']) ? Helpers::e($w['daily_rate']) : '' ?>"
                                    placeholder="Ej: 60.00">
                             <div class="text-muted small mt-1">Si lo dejas vacío, se guardará sin tarifa.</div>
+                          </div>
+                          <div class="col-md-6">
+                            <label class="form-label">Salario mensual (S/)</label>
+                            <input type="number" step="0.01" min="0" max="99999999.99" class="form-control" name="monthly_salary"
+                                   value="<?= isset($w['monthly_salary']) ? Helpers::e($w['monthly_salary']) : '' ?>"
+                                   placeholder="Ej: 1800.00">
                           </div>
 
 
@@ -223,9 +234,13 @@ $workersPaginationMeta = $workersPagination['meta'];
                   </select>
                 </div>
 
-                <div class="col-md-12">
+                <div class="col-md-6">
                   <label class="form-label">Pago diario (S/)</label>
                   <input type="number" step="0.01" min="0" class="form-control" name="daily_rate" placeholder="Ej: 60.00">
+                </div>
+                <div class="col-md-6">
+                  <label class="form-label">Salario mensual (S/)</label>
+                  <input type="number" step="0.01" min="0" max="99999999.99" class="form-control" name="monthly_salary" placeholder="Ej: 1800.00">
                 </div>
 
 
@@ -255,4 +270,6 @@ $workersPaginationMeta = $workersPagination['meta'];
 
   </div>
 </div>
+<?php require __DIR__ . '/worker_details.php'; ?>
+<?php require __DIR__ . '/worker_contracts.php'; ?>
 <?php require __DIR__ . '/../layouts/footer.php'; ?>

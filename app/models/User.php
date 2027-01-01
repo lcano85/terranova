@@ -1,6 +1,8 @@
 <?php
 require_once __DIR__ . '/../core/Database.php';
 
+require_once __DIR__ . '/WorkerPayRate.php';
+
 class User
 {
   private static bool $schemaEnsured = false;
@@ -65,7 +67,7 @@ class User
   public static function allWorkers(): array
   {
     self::ensureSchema();
-    $sql = "SELECT u.*, s.name AS shift_name, a.name AS area_name, pr.daily_rate
+    $sql = "SELECT u.*, s.name AS shift_name, a.name AS area_name, pr.daily_rate" . (WorkerPayRate::hasSalary() ? ", pr.monthly_salary" : "") . "
             FROM users u
             LEFT JOIN shifts s ON s.id = u.shift_id
             LEFT JOIN work_areas a ON a.id = u.area_id

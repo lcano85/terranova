@@ -15,6 +15,7 @@ require_once __DIR__ . '/../models/Requirement.php';
 require_once __DIR__ . '/../models/Activity.php';
 require_once __DIR__ . '/../models/Task.php';
 require_once __DIR__ . '/../models/WorkerPayRate.php';
+require_once __DIR__ . '/../models/WorkerContract.php';
 require_once __DIR__ . '/../models/Promotion.php';
 require_once __DIR__ . '/../models/InventoryItem.php';
 require_once __DIR__ . '/../core/InventoryImage.php';
@@ -401,6 +402,29 @@ class AdminController extends Controller
   public function workers(): void
   {
     Auth::requireRole('admin');
+    if (isset($_GET['worker_details'])) {
+      require_once __DIR__ . '/../models/WorkerDetails.php';
+      header('Content-Type: application/json; charset=utf-8');
+      header('Cache-Control: no-store');
+      $id = (int)$_GET['worker_details'];
+      try {
+        if (Helpers::isPost()) {
+          Csrf::check();
+          WorkerDetails::save($id, $_POST);
+          echo json_encode(['ok' => true]);
+        } else {
+          echo json_encode(WorkerDetails::read($id));
+        }
+      } catch (InvalidArgumentException $e) {
+        http_response_code(422);
+        echo json_encode(['message' => $e->getMessage()]);
+      } catch (Throwable $e) {
+        http_response_code(500);
+        echo json_encode(['message' => 'No se pudo completar la operación. Intenta nuevamente.']);
+      }
+      return;
+    }
+
 
     $msg = null;
 
@@ -409,6 +433,26 @@ class AdminController extends Controller
       $action = $_POST['action'] ?? '';
 
       try {
+        if ($action === 'contract') {
+          $contractId = (int)($_POST['id'] ?? 0);
+          WorkerContract::add($contractId, $_POST['start_date'] ?? '', $_POST['end_date'] ?? '');
+          $_SESSION['contract_saved'] = $contractId;
+          $_SESSION['contract_year'] = substr($_POST['start_date'], 0, 4);
+          Helpers::redirect('/admin/workers?' . http_build_query($_GET));
+          return;
+        }
+
+        if (in_array($action, ['create', 'update'], true)) {
+          $monthlySalary = $_POST['monthly_salary'] ?? '';
+          if (!is_string($monthlySalary) || ($monthlySalary !== '' && !preg_match('/^[0-9]{1,8}(?:\.[0-9]{1,2})?$/D', $monthlySalary))) {
+            throw new InvalidArgumentException('Ingrese un salario mensual entre 0 y 99999999.99 con hasta dos decimales.');
+          }
+          $monthlySalary = $monthlySalary === '' ? null : $monthlySalary;
+          if ($monthlySalary !== null && !WorkerPayRate::hasSalary()) {
+            throw new RuntimeException('Falta aplicar la migración de salario mensual.');
+          }
+        }
+
         if ($action === 'create') {
           $newId = User::createWorker([
             'document_type' => $_POST['document_type'] ?? 'dni',
@@ -422,7 +466,7 @@ class AdminController extends Controller
           ]);
           // Pago diario (opcional)
           $dailyRate = isset($_POST['daily_rate']) && $_POST['daily_rate'] !== '' ? (float)$_POST['daily_rate'] : null;
-          WorkerPayRate::upsert((int)$newId, $dailyRate);
+          WorkerPayRate::upsert((int)$newId, $dailyRate, $monthlySalary);
 
           $msg = ['type' => 'success', 'text' => 'Trabajador creado'];
         }
@@ -439,12 +483,15 @@ class AdminController extends Controller
             'password' => $_POST['password'] ?? ''
           ]);
           $dailyRate = isset($_POST['daily_rate']) && $_POST['daily_rate'] !== '' ? (float)$_POST['daily_rate'] : null;
-          WorkerPayRate::upsert((int)$_POST['id'], $dailyRate);
+          WorkerPayRate::upsert((int)$_POST['id'], $dailyRate, $monthlySalary);
 
           $msg = ['type' => 'success', 'text' => 'Trabajador actualizado'];
         }
 
         if ($action === 'delete') {
+          if (WorkerContract::history([(int)$_POST['id']])) {
+            throw new RuntimeException('Este trabajador tiene contratos registrados. Puedes desactivarlo para conservar su historial.');
+          }
           WorkerPayRate::upsert((int)$_POST['id'], null);
           User::deleteWorker((int)$_POST['id']);
           $msg = ['type' => 'warning', 'text' => 'Trabajador eliminado'];
@@ -454,10 +501,18 @@ class AdminController extends Controller
       }
     }
 
+    if (isset($_SESSION['contract_saved'])) {
+      $contractId = (int)$_SESSION['contract_saved'];
+      $contractYear = (int)$_SESSION['contract_year'];
+      unset($_SESSION['contract_saved'], $_SESSION['contract_year']);
+      $msg = ['type' => 'success', 'text' => 'Contrato guardado'];
+    }
+    $contractId = $contractId ?? 0;
+    $contractYear = $contractYear ?? 0;
     $workers = User::allWorkers();
     $shifts = Shift::all();
     $areas = WorkArea::all();
-    $this->view('admin/workers', compact('workers', 'shifts', 'areas', 'msg'));
+    $this->view('admin/workers', compact('contractYear', 'contractId', 'workers', 'shifts', 'areas', 'msg'));
   }
 
   public function shifts(): void
