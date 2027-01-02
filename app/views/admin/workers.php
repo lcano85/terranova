@@ -4,9 +4,16 @@ Auth::requireRole('admin');
 require_once __DIR__ . '/../../core/Csrf.php';
 require_once __DIR__ . '/../../core/Pagination.php';
 
-$workersPagination = Pagination::paginateArray($workers, 'workers_page', 'workers_per_page');
-$workers = $workersPagination['rows'];
-$workersPaginationMeta = $workersPagination['meta'];
+$groups = ['active' => [], 'inactive' => []];
+foreach ($workers as $worker) {
+  $groups[(int)($worker['is_active'] ?? 1) === 1 ? 'active' : 'inactive'][] = $worker;
+}
+$lists = [
+  'Activos' => Pagination::paginateArray($groups['active'], 'workers_page', 'workers_per_page'),
+  'Inactivos' => Pagination::paginateArray($groups['inactive'], 'inactive_page', 'inactive_per_page'),
+];
+// Los modales de contrato corresponden a las filas visibles de ambas tablas.
+$workers = array_merge($lists['Activos']['rows'], $lists['Inactivos']['rows']);
 ?>
 <div class="app-shell d-flex">
   <?php require __DIR__ . '/../layouts/sidebar_admin.php'; ?>
@@ -21,7 +28,13 @@ $workersPaginationMeta = $workersPagination['meta'];
       <div class="alert alert-<?= Helpers::e($msg['type']) ?>"><?= Helpers::e($msg['text']) ?></div>
     <?php endif; ?>
 
-    <div class="card shadow-sm">
+    <?php foreach ($lists as $title => $list): ?>
+    <div class="card shadow-sm mb-4">
+      <div class="card-header bg-white py-3">
+        <h4 class="h5 mb-0"><?= $title ?>
+          <span class="badge rounded-pill <?= $title === 'Activos' ? 'text-bg-success' : 'text-bg-secondary' ?>"><?= $list['meta']['total'] ?></span>
+        </h4>
+      </div>
       <div class="card-body table-responsive">
         <table class="table align-middle">
           <thead>
@@ -37,7 +50,7 @@ $workersPaginationMeta = $workersPagination['meta'];
             </tr>
           </thead>
           <tbody>
-            <?php foreach ($workers as $w): ?>
+            <?php foreach ($list['rows'] as $w): ?>
               <tr>
                 <td><?= (int)$w['id'] ?></td>
                 <td><?= Helpers::e($w['document_type'].' '.$w['document_number']) ?></td>
@@ -168,14 +181,15 @@ $workersPaginationMeta = $workersPagination['meta'];
               </div>
             <?php endforeach; ?>
 
-            <?php if (empty($workers)): ?>
-              <tr><td colspan="8" class="text-muted">No hay trabajadores</td></tr>
+            <?php if (empty($list['rows'])): ?>
+              <tr><td colspan="8" class="text-muted">No hay trabajadores <?= strtolower($title) ?>.</td></tr>
             <?php endif; ?>
           </tbody>
         </table>
       </div>
-      <?= Pagination::render($workersPaginationMeta) ?>
+      <?= Pagination::render($list['meta']) ?>
     </div>
+    <?php endforeach; ?>
 
     <div class="modal fade" id="modalCreate" tabindex="-1">
       <div class="modal-dialog">
