@@ -275,6 +275,9 @@ class WorkerController extends Controller {
 
   public function profile(): void {
     Auth::requireRole('worker');
+    header('Cache-Control: private, no-store');
+    require_once __DIR__ . '/../models/WorkerContract.php';
+    require_once __DIR__ . '/../models/WorkerDetails.php';
 
     $base = Auth::user();
     $user = User::findWithDetails((int)$base['id']) ?: $base;
@@ -352,7 +355,14 @@ class WorkerController extends Controller {
       $totalWorkDays
     );
 
+    $workerId = (int)$base['id'];
+    $contracts = WorkerContract::history([$workerId])[$workerId] ?? [];
+    $details = WorkerDetails::read($workerId);
+    $payRate = WorkerPayRate::getByUser($workerId);
+    $monthlySalary = $payRate['monthly_salary'] ?? null;
+
     $this->view('worker/profile', compact(
+      'contracts', 'details', 'today', 'monthlySalary',
       'user',
       'summary',
       'from',

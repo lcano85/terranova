@@ -28,14 +28,24 @@ Auth::requireRole('worker');
             <div class="fw-semibold text-uppercase"><?= Helpers::e($user['role'] ?? '') ?></div>
           </div>
           <div class="col-md-6">
-            <div class="text-muted small">Area</div>
+            <div class="text-muted small">Área</div>
             <div class="fw-semibold"><?= Helpers::e($user['area_name'] ?? '-') ?></div>
           </div>
           <div class="col-md-6">
             <div class="text-muted small">Pago diario</div>
             <div class="fw-semibold"><?= isset($dailyRate) && $dailyRate !== null ? 'S/ ' . number_format((float)$dailyRate, 2) : '-' ?></div>
           </div>
+          <div class="col-md-6">
+            <div class="text-muted small">Turno</div>
+            <div class="fw-semibold"><?= Helpers::e($user['shift_name'] ?? '-') ?></div>
+          </div>
+          <div class="col-md-6">
+            <div class="text-muted small">Salario mensual registrado</div>
+            <div class="fw-semibold"><?= $monthlySalary !== null ? 'S/ ' . number_format((float)$monthlySalary, 2) : 'Sin registrar' ?></div>
+          </div>
         </div>
+
+        <?php require __DIR__ . '/profile_details.php'; ?>
 
         <hr class="my-4">
 
